@@ -857,11 +857,11 @@ check("| `InpRequireProfileMatch` |" in sec5 and "bool" in sec5,
 check("no attach-time validation" not in sec5 and "| none |" not in sec5,
       "D16 section 5 no longer claims these inputs are unchecked at attach")
 
-check(":4506-4512" in ea_doc and "InpRiskPercent<0.0" in ea_lines[4505]
-      and "INIT_PARAMETERS_INCORRECT" in ea_lines[4510],
+check(":4510-4515" in ea_doc and "InpRiskPercent<0.0" in ea_lines[4509]
+      and "INIT_PARAMETERS_INCORRECT" in ea_lines[4514],
       "D14 the :4506-4512 citation still lands on the risk-input rejection")
-check(":4523-4540" in ea_doc and "AUD-06" in ea_lines[4522]
-      and "INIT_PARAMETERS_INCORRECT" in ea_lines[4538],
+check(":4527-4543" in ea_doc and "AUD-06" in ea_lines[4526]
+      and "INIT_PARAMETERS_INCORRECT" in ea_lines[4542],
       "D14 the :4523-4540 citation still lands on the AUD-06 session check")
 
 # ---------------------------------------------------------------- D15

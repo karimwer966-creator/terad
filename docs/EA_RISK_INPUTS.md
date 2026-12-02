@@ -190,7 +190,7 @@ one formula.
 
 ## 5. What is enforced at attach, and what is still only clamped at use
 
-Verified by searching `OnInit()` (`:4490-5232`) for each name. Four of the five
+Verified by searching `OnInit()` (`:4494-5236`) for each name. Four of the five
 were **clamped at use only** until v6.6.25, which was safe but silent: an
 operator who typed `InpWeakRiskMultiplier = 3` got WEAK sized as STRONG and saw
 no error at attach — only a `risk_mult=1.00` in the per-signal line (`:2277`,
@@ -214,8 +214,8 @@ that a value the enforcement would have silently rewritten now refuses the attac
 with `INIT_PARAMETERS_INCORRECT` and prints all four numbers it was given.
 
 Contrast `InpRiskPercent` / `InpMaxRiskPercent`, which were always rejected at
-attach (`:4506-4512`), and `InpSessionStartHour` / `InpSessionEndHour`, added at
-`:4523-4540`. **All ten shipped presets load under the new check**: the four that
+attach (`:4510-4515`), and `InpSessionStartHour` / `InpSessionEndHour`, added at
+`:4527-4543`. **All ten shipped presets load under the new check**: the four that
 set these inputs use `0.25 / 0.50 / 1.00` and an aggregate cap of `1.00` or
 `0.50`, so nothing that worked before now refuses.
 
