@@ -25,13 +25,17 @@
 //|  SHIPPING STATE (read this before attaching)                       |
 //|  ------------------------------------------                       |
 //|  The compiled defaults are: InpEnableTrading=true,                 |
-//|  InpDryRun=false, InpDemoOnly=true, an EMPTY                        |
-//|  InpRealAccountConfirm. On a DEMO account that means the EA really  |
-//|  sends orders with no .set file at all; on a REAL account OnInit    |
-//|  refuses to start unless all three confirmation inputs are typed    |
-//|  literally. The attach banner prints the resolved state             |
-//|  ("state ARMED: DEMO account, live orders") so the truth is one     |
-//|  line away, never assumed.                                          |
+//|  InpDryRun=false, InpAllowRealTrading=false, an EMPTY               |
+//|  InpRealAccountConfirm and an EMPTY InpRealServerConfirm. On a DEMO |
+//|  account that means the EA really sends orders with no .set file at |
+//|  all; on a REAL account it refuses every order (and OnInit refuses  |
+//|  to start) until InpAllowRealTrading is set true AND BOTH the exact  |
+//|  login and the exact server of that account are typed literally.    |
+//|  There is no separate InpDemoOnly switch: the three values above    |
+//|  are the whole REAL gate, resolved by RealAuthorized() and          |
+//|  re-checked by TradeEnvBlock() immediately before every send. The   |
+//|  attach banner prints the resolved state so the truth is one line   |
+//|  away, never assumed.                                               |
 //|                                                                     |
 //|  Changing any of those defaults is a RELEASE decision, not a code   |
 //|  edit: tools/check_release_gate.py pins the shipping trio in        |
