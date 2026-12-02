@@ -1,0 +1,175 @@
+# Repair log — 2026-12-02 audit
+
+Append-only. One row per repair: ID, what failed first, the fix, the proof, and
+whether the proof is host-only or terminal-confirmed.
+
+Status vocabulary (used strictly, per the audit brief):
+
+* **host-verified** — a harness in `tools/` executed the shipped text and passed.
+* **host-verified, terminal-pending** — the arithmetic is proven; terminal
+  behaviour is not.
+* **NOT RUN** — cannot be executed in this environment (no MetaEditor/MT5).
+
+---
+
+## NS1 — the news filter fails closed
+
+**Commit** `fix(analysis): NS1 news filter fails closed`
+**Severity** Critical · **Layer** Analysis / safety-adjacent · **Status**
+host-verified, terminal-pending
+
+### Evidence first (pre-fix)
+
+`nadir2.mq5:45704`, the whole body:
+
+```mql5
+if(!InpSniperNewsFilter || g_is_backtest || bar_time<=0) return false;
+...
+if(CalendarValueHistory(values,from_t,to_t,NULL,NULL)>0) { ... }
+return false;
+```
+
+`return false` from a function named `IsNewsBlackout` means **clear to trade**,
+and it was reached on three "unknown" paths:
+
+1. `g_is_backtest` — the Strategy Tester never applies the filter, so every
+   tester result reports `news_ok=true`.
+2. `CalendarValueHistory() <= 0` — 0 events *and* -1 (calendar unsynchronised,
+   terminal offline, terminal just started) both fell through to `return false`.
+3. `CalendarEventById()` failing was swallowed by `if(...)` with no `else`, so
+   the event was skipped and the loop continued.
+
+`InpSniperNewsFilter` defaults `true` (`nadir2.mq5:1984`) and
+`presets/nadir2_PRODUCTION_XAUUSD.set:622` ships it on, so this is the shipped
+configuration, not an opt-in experiment.
+
+### Regression test (added first, RED before the fix)
+
+`tools/test_news_failclosed.py`. Against the pre-fix source it reported:
+
+```
+FAIL A1 the news rule must not consult g_is_backtest ... returns the CLEAR answer
+FAIL A2 the news rule must delegate its verdict to SNIPER_NewsDecide()
+FAIL A2 SNIPER_NewsDecide()'s verdict is the function's return value
+FAIL A3 CalendarEventById() must be followed by a block that reports the failure
+FAIL B  SNIPER_NewsDecide() is missing
+```
+
+It fails for the right reason: it names the invariant ("a line that consults
+`g_is_backtest` may not return the tradeable answer"), not a line number.
+
+The suite extracts the shipped functions from `nadir2.mq5` by signature
+(drift-safe), compiles them with `g++`, and executes the decisions, so the
+assertions drive the same text the terminal runs:
+
+* `SNIPER_NewsDecide` — every unknown input ⇒ `UNAVAILABLE`; only a covered,
+  successfully-read, event-free window ⇒ `CLEAR`.
+* `SNIPER_NewsInWindow` — the ±30 min boundary is **inclusive**: ±1799 and
+  ±1800 block, ±1801 does not, event-time 0 never blocks *into* a clear.
+
+### The fix (smallest safe change)
+
+* Three verdicts, `SNIPER_NEWS_CLEAR / _BLACKOUT / _UNAVAILABLE`
+  (`nadir2.mq5:45737-45740`).
+* Two pure helpers, `SNIPER_NewsInWindow()` and `SNIPER_NewsDecide()`, so the
+  contract is executable off-terminal.
+* `MTF_SniperIsNewsBlackout()` keeps its name and its caller-visible shape
+  (`true` = blocked) but returns `true` for **both** blackout and unavailable.
+  No call site changed, so the four existing consumers
+  (`:43046` weighted gates, `:6492` scalping, `:46049` sniper `news_ok`, `:46866` playbook `news_blackout`) keep working, and
+  `tools/test_weighted_gates.py` / `tools/test_scalping.py` still pin those exact
+  call-site texts.
+* The calendar read is now `n>=0 && GetLastError()==0 && n==ArraySize(values)`,
+  the query range is asserted to cover the judged window, non-USD rows are
+  skipped explicitly, and an unreadable event or an event with `time<=0`
+  invalidates the whole read instead of being dropped.
+* The Strategy Tester is **blocked** on news, with one explanatory `Print`. The
+  honest statement is that the tester cannot evidence Golden Rule 6; a
+  declared-coverage server-time CSV is the documented path to enable it, and it
+  is **not implemented** (see NS1-followup).
+* The operator opt-out (`InpSniperNewsFilter=false`) still works and logs once.
+
+The mirror `MQL5/Indicators/nadir2.mq5` is byte-identical, which
+`tools/check_repo_layout.py`, `tools/test_el_data_integrity.py` and
+`tools/test_el_sniper_readiness.py` all assert.
+
+### Proof
+
+* `python3 tools/test_news_failclosed.py` → `news-failclosed: all checks passed` (rc 0).
+* Full host suite: **83/83 pass** (was 83/83 before; the new suite is the 84th).
+* `python3 tools/check_release_gate.py` → **GO** (1 pre-existing warning, G2).
+
+### Honest limits
+
+* The suite proves the **decision arithmetic** and the **wiring**. It does not
+  prove that `CalendarValueHistory` populates on the owner's terminal, nor what
+  error code an unsynchronised calendar returns there. That is
+  `docs/OWNER_RUN_LIST.md` §2.
+* Behaviour change, stated plainly: with `InpSniperNewsFilter=true` (the
+  shipped default) entries now require a **successfully read** calendar. On a
+  terminal whose calendar is not synchronised, the indicator will publish no
+  CORE signals. That is the intended fail-closed outcome, but it is a visible
+  reduction in trade frequency and the owner must expect it.
+
+### NS1-followup (open)
+
+Tester CSV coverage (`COVERAGE;from;to;SERVER;1` header + `EVENT;time;CCY;HIGH;name`
+rows, whole-file validation, block on any malformed row) as designed in the
+layered repository's `CQSMCNewsFilter::LoadCsv`. Not built here: it needs a file
+format contract with the owner and a tester to validate. The tester therefore
+stays blocked on news, which is the truthful state.
+
+---
+
+## PH1 — the header documented a safety switch that does not exist
+
+**Commit** `fix(execution): PH1 header names the real REAL gates`
+**Severity** High · **Layer** Documentation/Safety UX · **Status** host-verified
+
+### Evidence first
+
+`QSMC_AutoTrader.mq5:27-29` claimed the shipping defaults include
+`InpDemoOnly=true`. `grep -rn "InpDemoOnly" MQL5/` returns exactly one hit:
+`QSMC_AutoTrader.mq5:28` — **inside that comment**. The input does not exist in
+this EA (`InpDemoOnly` exists in `QuantumAutonomousTradingSystem.mq5:161`, a
+different program).
+
+### The fix
+
+The header now names the three inputs that actually gate a REAL account
+(`InpAllowRealTrading`, `InpRealAccountConfirm`, `InpRealServerConfirm`), says
+there is no `InpDemoOnly` switch, and names the two functions that enforce it
+(`RealAuthorized()`, `TradeEnvBlock()`).
+
+### Proof
+
+`grep -n "InpDemoOnly" MQL5/Experts/QSMC_AutoTrader.mq5` → no hits.
+Full host suite still green. **Terminal compile: NOT RUN** (comment-only change,
+but a compile is still the only certificate).
+
+---
+
+## Tooling and documentation maintained by this change
+
+| File | Why it moved |
+|---|---|
+| `tools/test_news_failclosed.py` | new suite (A–D as described above) |
+| `tools/test_docs_freshness.py` | two definition pins re-anchored to L45918 / L46071 after the intentional insertion; the suite's own maintenance path |
+| `docs/QSMC_V6.6.13_SEVEN_STRATEGY_MODULES.md` | same two citations, plus a §15 recording the NS1 change and the current brace count |
+| `docs/incident-20261101/README.md` | `test_*.py` count 83 → 84 (the contract checks the live tree) |
+| `docs/AUDIT_2026-12-02.md` | new: findings register |
+| `docs/PRODUCTION_CHECKLIST.md` | new |
+| `docs/ROLLOUT_PLAN.md` | new |
+| `docs/OWNER_RUN_LIST.md` | new |
+
+---
+
+## Open findings, deliberately not fixed
+
+| ID | Why not fixed here |
+|---|---|
+| EX1 | Cannot be settled without terminal latency; a blind "bigger sleep" is exactly the kind of unverified change this audit forbids. Documented as the first owner run. |
+| EX2 | `OrderCheck` needs `CTrade` replaced by raw `OrderSend` on the send path — not a smallest-safe change, and unverifiable here. |
+| NS2 | Session-hour timezone is a behaviour change needing tester evidence. |
+| NS3 | News scope widening is a strategy decision for the owner. |
+| EX3 | The downstream risk fit-loop can only make it more conservative; leave it. |

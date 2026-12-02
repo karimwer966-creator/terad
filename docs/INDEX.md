@@ -1,6 +1,6 @@
 # Index — every document, by what it is for
 
-115 documents in this folder, plus 5 more in `history/` and the incident
+120 documents in this folder, plus 5 more in `history/` and the incident
 subfolders. This file is the map: which ones are **instructions** (true today, follow them), which ones are **architecture**
 (explain the code as it is now), which ones are **QATS** (a separate product), and
 which ones are **frozen history** (true on the date printed inside them, and not a
@@ -54,6 +54,11 @@ repository layout: [`PROJECT_MAP_AR.md`](PROJECT_MAP_AR.md)
 
 | Document | What it answers |
 |---|---|
+| [`AUDIT_2026-12-02.md`](AUDIT_2026-12-02.md) | **start here**: the 2026-12-02 production audit — findings register with `file:line`, what was fixed, what is NOT RUN |
+| [`REPAIR_LOG.md`](REPAIR_LOG.md) | one row per repair: failing evidence, fix, proof, host-verified vs terminal-pending |
+| [`PRODUCTION_CHECKLIST.md`](PRODUCTION_CHECKLIST.md) | pass/fail readiness checklist with the evidence for each item |
+| [`ROLLOUT_PLAN.md`](ROLLOUT_PLAN.md) | the staged rollout the owner executes, with pass and abort criteria |
+| [`OWNER_RUN_LIST.md`](OWNER_RUN_LIST.md) | everything the audit could not run, in order, with expected output |
 | [`EL_ENGINEERING_REVIEW_2026-11-18.md`](EL_ENGINEERING_REVIEW_2026-11-18.md) | EL/QSMC audit, targeted data/identity fixes, unresolved MTF/provenance blockers, test evidence and NOT READY verdict |
 | [`EL_SOURCE_INVENTORY_2026-11-18.md`](EL_SOURCE_INVENTORY_2026-11-18.md) | complete MQL source/include inventory, tools/configuration map and host function locations |
 | [`ARCHITECTURE_AUDIT_v6.6.24.md`](ARCHITECTURE_AUDIT_v6.6.24.md) | the whole tree at v6.6.24: file inventory, the 33-header dependency graph, the 14 modules mapped onto real owners, rules 1–15 status, and why no `QME.mqh`/second EA exists (gate `tools/check_include_graph.py`) |
