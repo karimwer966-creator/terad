@@ -470,7 +470,7 @@ mixed a body edge with a wick edge. `InpOBZoneBodyOnly` now makes that a choice,
 
 **C1 — three candle implementations coexist, and they disagree.**
 `AnalyzeClosedCandle` (def **L5797**), `AnalyzeCandleIntelligence` (decl L2819,
-def **L21347**) and `MTF_SniperEvaluateEntryTriggers` (decl L6926, def **L45728** —
+def **L21347**) and `MTF_SniperEvaluateEntryTriggers` (decl L6926, def **L45918** —
 the **C1 gate**)
 classify the same bar differently. With body/range `(95,100,90,95)` the C1 gate
 returns **TRUE** while the ACC label reads **DOJI**. **Pinned, not repaired** —
@@ -507,7 +507,7 @@ in rather than writing a fourth swing detector.
 invented; the reported risk percentage is **1.50, not 1.0**.
 
 **C7 — `AUDIT-RM1`: a complete risk model already existed.**
-`MTF_SniperComputeTradeManagement` (decl L6927, def **L45881–46619**) already computes entry, a stop
+`MTF_SniperComputeTradeManagement` (decl L6927, def **L46071–46619**) already computes entry, a stop
 behind the zone or the opposing swing, a hard ATR cap that yields
 `SKIP_SL_MAX`, TP1/2/3 from the nearest opposing zone / HTF zone / D1-W1
 liquidity with 1R/2R/3R fallback, break-even, trailing and `rec_lot_size`. The
@@ -1372,7 +1372,7 @@ score itself is ever revisited.
 
 ### C1 — a textbook doji passes the entry gate as a pin bar
 
-The pin-bar branch of `MTF_SniperEvaluateEntryTriggers` (**L45728–46503**) reads
+The pin-bar branch of `MTF_SniperEvaluateEntryTriggers` (**L45918–46503**) reads
 `bull_pin=(lower_wick>=0.50*c_range && c_close>=c_open)`, and `c1_candle_inside`
 never consults the body. With the example from §8 — body/range `(95,100,90,95)`,
 i.e. body `0`, range `10`, lower wick `5` — the test passes **exactly at its
@@ -1711,4 +1711,16 @@ building a second SL/TP model beside `MTF_SniperComputeTradeManagement`.
 
 ## Unified authority migration addendum (2026-10-31)
 
-The current host, including the optional UnifiedDecision adapter, has braces **3594/3594** and 43,355 lines. Earlier counts above are historical audit snapshots. `InpUnifiedDecision=false` retains the legacy path. See `PRODUCTION_PHASE2B_AR.md` for activation, scope and remaining terminal gates.
+ and 43,355 lines. Earlier counts above are historical audit snapshots. `InpUnifiedDecision=false` retains the legacy path. See `PRODUCTION_PHASE2B_AR.md` for activation, scope and remaining terminal gates.
+
+## 15. AUDIT-NS1 (2026-12-02): the news filter fails closed
+
+`MTF_SniperIsNewsBlackout()` is now defined at **L45776** and delegates its
+verdict to the pure, host-executed helpers `SNIPER_NewsInWindow()` (L45762) and
+`SNIPER_NewsDecide()` (`L45762`). The three fail-open answers the old
+body gave - `g_is_backtest`, an empty or unsynced calendar, and an unreadable
+event - are now `SNIPER_NEWS_UNAVAILABLE`, which blocks entries. See
+`docs/AUDIT_2026-12-02.md` finding NS1 and `tools/test_news_failclosed.py`.
+
+Current file facts: braces **3919/3919**, 47037 lines. Earlier counts in this document
+are historical snapshots of the release named beside them.
