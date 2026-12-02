@@ -45700,27 +45700,217 @@ bool MTF_SniperCheckSessionTiming(const datetime bar_time,const double zone_stre
    return (zone_strength>=SNIPER_ASIA_MIN_STR);
 }
 
+//--------------------------------------------------------------------
+// Golden Rule 6 (News Awareness) - AUDIT-NS1 (2026-12-02): FAIL CLOSED.
+//
+// The previous body answered three different questions with `false`:
+//
+//   1. `g_is_backtest` -> false. A Strategy-Tester run therefore reported
+//      "no news" on every single bar. The tester is exactly where the owner is
+//      asked to collect the walk-forward evidence, so that evidence was produced
+//      with this filter silently switched off.
+//   2. CalendarValueHistory() returning 0 (no events) OR -1 (calendar not
+//      synchronized / offline / terminal just started) -> false. "I could not
+//      read the calendar" and "there is no news" were the same answer.
+//   3. CalendarEventById() failing -> the event was skipped and the loop
+//      continued, so a high-impact release whose metadata was unreadable was
+//      treated as not existing.
+//
+// All three are "unknown", and an unknown must never authorise an entry. The
+// verdict is now a value the caller must inspect:
+//
+//   0 CLEAR        the calendar was read AND covered the window AND no relevant
+//                  event falls inside it. This is the ONLY case that trades.
+//   1 BLACKOUT     a relevant event is inside +/-30 minutes.
+//   2 UNAVAILABLE  the fact could not be established (no sync, error, no clock,
+//                  unknown source mode). Entries are blocked.
+//
+// Only the operator's own opt-out (InpSniperNewsFilter=false) may return CLEAR
+// without reading the calendar, and it is logged once so the decision is
+// visible rather than implied.
+//
+// Policy: USD only (the XAUUSD scalping mandate) and HIGH importance only.
+// That is a deliberate, documented scope - see docs/AUDIT_2026-12-02.md. It is
+// NOT a general "no news" guarantee: a scheduled release in another currency,
+// or an unscheduled event, is outside what this rule can see.
+//--------------------------------------------------------------------
+#define SNIPER_NEWS_CLEAR        0
+#define SNIPER_NEWS_BLACKOUT     1
+#define SNIPER_NEWS_UNAVAILABLE  2
+#define SNIPER_NEWS_WINDOW_SEC   1800   // +/-30 minutes around the decision bar
+// The last verdict (CLEAR/BLACKOUT/UNAVAILABLE) and how many relevant
+// events were found. Kept as globals so the state is visible to a
+// dashboard or the journal, not only to this function's return value.
+int     g_sniper_news_last_status = SNIPER_NEWS_UNAVAILABLE;
+int     g_sniper_news_events      = 0;
+
+//--- Pure decision. No terminal calls, no globals written, so the host suite
+//--- (tools/test_news_failclosed.py) executes THIS text rather than a copy.
+//---   enabled     InpSniperNewsFilter
+//---   source_ok   the calendar read succeeded (count >= 0 AND no API error)
+//---   covered     the query range spans the whole window around `now`
+//---   event_hit   at least one relevant HIGH-impact USD event is in range
+//--- Is one calendar event inside the blackout window? INCLUSIVE on both
+//--- sides: a release exactly at -30m or +30m is still inside. Pure, so the
+//--- boundary is executed by the host suite rather than argued about.
+bool SNIPER_NewsInWindow(const long now,const long event_time,const long window_sec)
+{
+   if(now<=0 || event_time<=0 || window_sec<=0) return false;
+   return (event_time>=now-window_sec && event_time<=now+window_sec);
+}
+
+int SNIPER_NewsDecide(const bool enabled,const bool source_ok,const bool covered,
+                      const bool event_hit,const long now,const long window_sec)
+{
+   if(!enabled)      return SNIPER_NEWS_CLEAR;      // operator's documented opt-out
+   //--- source_ok is the calendar read result. An earlier draft of this
+   //--- helper skipped it on one branch and turned a failed read into
+   //--- "clear to trade" - the same fail-open answer this change removes.
+   if(!source_ok)            return SNIPER_NEWS_UNAVAILABLE;
+   if(!covered)              return SNIPER_NEWS_UNAVAILABLE;
+   if(now<=0 || window_sec<=0) return SNIPER_NEWS_UNAVAILABLE;
+   if(event_hit)             return SNIPER_NEWS_BLACKOUT;
+   return SNIPER_NEWS_CLEAR;
+}
+
 bool MTF_SniperIsNewsBlackout(const datetime bar_time)
 {
-   if(!InpSniperNewsFilter || g_is_backtest || bar_time<=0) return false;
-   MqlCalendarValue values[];
-   datetime from_t=bar_time-1800; // 30 minutes before
-   datetime to_t  =bar_time+1800; // 30 minutes after
-   if(CalendarValueHistory(values,from_t,to_t,NULL,NULL)>0)
+   //--- opt-out is a real opt-out, but it is stated once so it is never a
+   //--- silent difference between two otherwise identical runs.
+   if(!InpSniperNewsFilter)
    {
-      int vn=ArraySize(values);
-      for(int i=0;i<vn;i++)
+      static bool warned=false;
+      if(!warned)
       {
-         MqlCalendarEvent ev;
-         if(CalendarEventById(values[i].event_id,ev))
+         warned=true;
+         Print("QSMC NEWS: InpSniperNewsFilter=false - Golden Rule 6 is OFF. ",
+               "A backtest or a live run with this off is NOT news filtered.");
+      }
+      g_sniper_news_last_status=SNIPER_NEWS_CLEAR;
+      return false;
+   }
+   //--- A decision bar that is not a real time cannot be checked against a
+   //--- calendar. That is UNAVAILABLE, not "no news".
+   if(bar_time<=0)
+   {
+      g_sniper_news_last_status=SNIPER_NEWS_UNAVAILABLE;
+      return true;                       // fail closed: block the entry
+   }
+   //--- The tester has no calendar feed. It is served what the calendar would
+   //--- have said. Until that source exists, the tester is BLOCKED on news -
+   //--- stating that plainly is the point: a tester result must never claim a
+   //--- news filter it did not apply.
+   //--- The tester has no calendar feed, so the news fact cannot be
+   //--- established there. Entries are BLOCKED rather than assumed clear: a
+   //--- tester result must never claim a news filter it did not apply. Wiring a
+   //--- declared-coverage server-time CSV is the documented way to enable this
+   //--- (see docs/AUDIT_2026-12-02.md, finding NS1); until it exists, BLOCKED is
+   //--- the truthful answer.
+   if(g_is_backtest)
+   {
+      static bool tester_warned=false;
+      if(!tester_warned)
+      {
+         tester_warned=true;
+         Print("QSMC NEWS: the Strategy Tester has no calendar feed - the news ",
+               "filter cannot be evidenced there, so entries are BLOCKED. Do not ",
+               "read a tester result as news-filtered; Golden Rule 6 is enforced ",
+               "on the live chart only.");
+      }
+      g_sniper_news_last_status=SNIPER_NEWS_UNAVAILABLE;
+      return true;                       // fail closed: block the entry
+   }
+
+   long win=(long)SNIPER_NEWS_WINDOW_SEC;
+   long now_t=(long)bar_time;
+   bool cal_ok=false, event_hit=false, covered=false;
+   g_sniper_news_events=0;
+
+   {
+      //--- Query the whole intersecting server days: a tentative / all-day
+      //--- event has a placeholder time, and a +/-30m query would miss it.
+      datetime from_t=bar_time-(datetime)win;
+      datetime to_t  =bar_time+(datetime)win;
+      MqlDateTime d0,d1;
+      TimeToStruct(from_t,d0);
+      TimeToStruct(to_t,d1);
+      d0.hour=0; d0.min=0; d0.sec=0;
+      d1.hour=0; d1.min=0; d1.sec=0;
+      datetime q_from=StructToTime(d0);
+      datetime q_to  =StructToTime(d1)+86399;
+
+      MqlCalendarValue values[];
+      ResetLastError();
+      int n=CalendarValueHistory(values,q_from,q_to,NULL,"USD");
+      int err=GetLastError();
+      //--- n<0 is a read error, a non-zero errno is an API failure, and a size
+      //--- mismatch means the array is not what the count describes. All three
+      //--- are UNAVAILABLE - never "the calendar was empty, so it is clear".
+      cal_ok=(n>=0 && err==0 && n==ArraySize(values));
+      //--- The range we actually asked for must cover the window we judge.
+      covered=(q_from<=from_t && q_to>=to_t);
+      if(cal_ok)
+      {
+         for(int i=0;i<n;i++)
          {
-            if(ev.importance==CALENDAR_IMPORTANCE_HIGH)
-               return true;
+            MqlCalendarEvent ev;
+            if(!CalendarEventById(values[i].event_id,ev))
+            {
+               //--- An event we cannot describe cannot be excluded.
+               cal_ok=false;
+               break;
+            }
+            if(ev.currency!="USD")      continue;   // calendar returned a non-USD row
+            if(ev.importance!=CALENDAR_IMPORTANCE_HIGH) continue;
+            datetime et=values[i].time;
+            if(et<=0) { cal_ok=false; break; }      // unknown time: cannot exclude
+            if(SNIPER_NewsInWindow(now_t,(long)et,win))
+            {
+               event_hit=true;
+               g_sniper_news_events++;
+            }
          }
       }
    }
-   return false;
+
+   int verdict=SNIPER_NewsDecide(InpSniperNewsFilter,cal_ok,covered,
+                                 event_hit,now_t,win);
+   g_sniper_news_last_status=verdict;
+
+   static datetime last_logged=0;
+   static int      last_verdict=-1;
+   //--- Rate-limit the log: an UNAVAILABLE calendar must be visible on every
+   //--- distinct bar the filter is asked about, not once per tick.
+   if(verdict!=last_verdict || last_logged!=bar_time)
+   {
+      last_logged=bar_time; last_verdict=verdict;
+      string src="terminal calendar";
+      if(verdict==SNIPER_NEWS_UNAVAILABLE)
+         Print("QSMC NEWS [UNAVAILABLE] bar ",TimeToString(bar_time,TIME_DATE|TIME_MINUTES),
+               " source=",src," last_error=",IntegerToString(GetLastError()),
+               " - entries BLOCKED (an unknown news state never authorises a trade)");
+      else if(verdict==SNIPER_NEWS_BLACKOUT)
+         Print("QSMC NEWS [BLACKOUT] bar ",TimeToString(bar_time,TIME_DATE|TIME_MINUTES),
+               " events=",IntegerToString(g_sniper_news_events),
+               " inside +/-",IntegerToString((int)(win/60)),"m - entries BLOCKED");
+   }
+   if(verdict==SNIPER_NEWS_UNAVAILABLE)
+   {
+      static bool unavail_warned=false;
+      if(!unavail_warned)
+      {
+         unavail_warned=true;
+         Print("QSMC NEWS: the calendar could not be read. This is NOT 'no news'. ",
+               "Synchronise the terminal calendar (Tools > Options > Community) or ",
+               "check the connection; entries stay blocked until it succeeds.");
+      }
+   }
+   //--- Contract: this function is named "IsBlackout" and true means blocked, so
+   //--- both BLACKOUT and UNAVAILABLE return true. Callers keep their existing
+   //--- shape; only the answer's honesty changed.
+   return (verdict!=SNIPER_NEWS_CLEAR);
 }
+
 
 //--------------------------------------------------------------------
 // Phase 4: Sniper Entry Triggers (Closed-Bar Only, C1..C5)
