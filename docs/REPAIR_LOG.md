@@ -383,3 +383,64 @@ what it blocked before.
 
 **Terminal-pending:** F7 compile, and one live session to confirm the journal now
 prints a verdict per pass and a RECOVERED line when a graph is valid again.
+
+---
+
+## F9 — the arbitration verdict was a guess, so the gates were unmeasurable
+
+**Date:** 2026-12-03
+**Layer:** 2.3 Decision / arbiter observability
+**Files:** `MQL5/Include/QSMC/QSMC_Arbiter.mqh` (`SGateDiagnosis`,
+`SArbDiagnosis`, `DiagnoseCandidate`, `DiagnoseAccumulate`, `DiagnoseBar`),
+`MQL5/Include/QSMC/QSMC_Preset.mqh` (`InpArbDiagnoseAllBars=false`),
+`MQL5/Include/QSMC/QSMC_Root.mqh` (the only call site)
+**Severity:** Medium (observability, not correctness — no trade is affected)
+
+### Evidence
+
+`EvaluateCandidate()` (`QSMC_Arbiter.mqh:274-285`) returns on the **first**
+`GATE_FAIL`. The gate order is fixed and `LOCATION` is third
+(`QSMC_Arbiter.mqh:194-198`), so:
+
+* a candidate refused by `LOCATION` is never asked about `BIAS` or `ROOM`;
+* `reject_first` names gate #1, not the binding constraint;
+* no gate reports a distance, except `HTF_BIAS`, whose `evidence score 64 < 70`
+  prints its arithmetic by accident.
+
+Consequence for the owner's actual goal (a profitable system, not an active
+one): "relax threshold X" cannot be evaluated before doing it, because the
+number of signals it would admit is not measured anywhere.
+
+### Fix
+
+A **read-only** second pass, behind a default-OFF input:
+
+* `DiagnoseCandidate()` asks **every** gate and records per gate `refused` and
+  `blocked_alone`. `alone` is gated on `fail_n==1`: with two failures, relaxing
+  one of them changes nothing, so counting it would overstate the payoff.
+* `DiagnoseBar()` runs that over the bar's candidates **before** `Finalize()`
+  consumes them, and writes only its own `out`.
+* `Root` prints `[QSMC_DIAG]` per gate when the input is on.
+
+The production path is untouched: `EvaluateCandidate()` still short-circuits,
+and deleting the whole diagnostic would not change which signals are published
+by one bar.
+
+### Proof
+
+- New `tools/test_arbiter_diagnosis_contract.py` — failing-first. Pins that the
+  live path still short-circuits, that a separate method exists, that a failing
+  gate does not end the diagnostic walk, that the method writes no candidate /
+  report / alert state, that the input defaults to `false`, and the `alone`
+  arithmetic both as a model and in the source.
+- 87/87 host suites pass; release gate GO; layout 9/9; include-graph 7/7;
+  presets 10/10; input manifest and `docs/INPUTS_REFERENCE.md` regenerated
+  (611 inputs).
+- `docs/OWNER_RUN_LIST.md` §2b tells the owner exactly how to run it for one
+  week and how to read the two numbers.
+
+**Deliberately not done:** no threshold was changed, and no signal was
+manufactured. This commit buys **information**, not trades. Whether a relaxed
+gate is worth it remains the owner's decision, to be made on the `alone` numbers.
+
+**Terminal-pending:** F7 compile, and the one-week run that produces the numbers.

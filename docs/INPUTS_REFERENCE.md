@@ -36,10 +36,10 @@ would only invite the two to disagree.
 | [`MQL5/Include/QSMC/QSMC_ChartLayers.mqh`](#mql5-include-qsmc-qsmc-chartlayers-mqh) | header | 8 | 0 |
 | [`MQL5/Include/QSMC/QSMC_IncidentSafety.mqh`](#mql5-include-qsmc-qsmc-incidentsafety-mqh) | header | 4 | 2 |
 | [`MQL5/Include/QSMC/QSMC_LiquidityValue.mqh`](#mql5-include-qsmc-qsmc-liquidityvalue-mqh) | header | 2 | 0 |
-| [`MQL5/Include/QSMC/QSMC_Preset.mqh`](#mql5-include-qsmc-qsmc-preset-mqh) | header | 40 | 1 |
+| [`MQL5/Include/QSMC/QSMC_Preset.mqh`](#mql5-include-qsmc-qsmc-preset-mqh) | header | 41 | 1 |
 | [`MQL5/Include/QSMC/QSMC_UnifiedDecision.mqh`](#mql5-include-qsmc-qsmc-unifieddecision-mqh) | header | 3 | 0 |
 
-**Total: 934 inputs across 16 files, 143 of them undocumented in source.**
+**Total: 935 inputs across 16 files, 143 of them undocumented in source.**
 
 ---
 
@@ -1123,7 +1123,7 @@ would only invite the two to disagree.
 
 ## MQL5/Include/QSMC/QSMC_Preset.mqh
 
-*header · 40 inputs · 1 undocumented in source*
+*header · 41 inputs · 1 undocumented in source*
 
 | Input | Type | Default | Group | Meaning |
 |---|---|---|---|---|
@@ -1137,6 +1137,7 @@ would only invite the two to disagree.
 | `InpArbPush` | `bool` | `false` | | SendNotification() push |
 | `InpArbSound` | `bool` | `false` | | PlaySound() |
 | `InpArbVerboseLog` | `bool` | `false` | | Print() every gate verdict per closed bar |
+| `InpArbDiagnoseAllBars` | `bool` | `false` | | print the per-gate counterfactual every closed bar |
 | `InpArbCSVLog` | `bool` | `false` | | write the signal CSV journal (MQL5/Files) |
 | `InpArbZoneReachATR` | `double` | `1.50` | | beyond this many ATR from the nearest zone => BETWEEN ZONES / NO TRADE |
 | `InpArbMergeTolATR` | `double` | `0.50` | | zone merge tolerance |

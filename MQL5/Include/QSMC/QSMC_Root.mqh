@@ -1033,6 +1033,32 @@ public:
       m_tac_n=0;
 
       m_arbiter.SetAuthoritativePending(auth_pending);
+      // AUDIT-F9: measured counterfactual, BEFORE Finalize() consumes the
+      // candidate list. Read-only: DiagnoseBar() cannot publish, cannot alter
+      // a candidate, and cannot reach the alert manager. Default OFF, so an
+      // existing install prints nothing new and behaves identically.
+      if(InpArbDiagnoseAllBars)
+        {
+         SArbDiagnosis dx;
+         m_arbiter.DiagnoseBar(m_ctx,m_cfg,m_zones,dx);
+         if(dx.candidates>0)
+           {
+            Print("[QSMC_DIAG] ",m_ctx.symbol," ",QSMC_TFName(m_ctx.tf),
+                  " bar ",TimeToString(m_ctx.bar_time,TIME_MINUTES),
+                  " | candidates ",IntegerToString(dx.candidates),
+                  " | ",dx.summary);
+            //--- the number that decides any future threshold argument:
+            //--- per gate, how many candidates it refuses at all, and how
+            //--- many it refuses ALONE (i.e. what relaxing it would admit).
+            for(int g=0;g<dx.gates;g++)
+               if(dx.gate[g].refused>0)
+                  Print("[QSMC_DIAG]   ",dx.gate[g].name,
+                        " refused=",IntegerToString(dx.gate[g].refused),
+                        " alone=",IntegerToString(dx.gate[g].blocked_alone),
+                        " | ",dx.gate[g].reason_first);
+           }
+        }
+
       bool ok=m_arbiter.Finalize(m_ctx,m_cfg,m_zones,m_alerts,m_rep);
 
       if(ok && m_rep.primary.valid)
