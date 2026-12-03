@@ -455,7 +455,7 @@ for phrase in ("## 11.3 AUDIT-RS1", "ResolveFinalSignal()", "InpUseFinalResolver
     check(phrase in DOCX, "H the doc states %r" % phrase)
 check("L852" in DOCX and "L860" in DOCX,
       "H the doc cites the resolver's input block (L852-L860)")
-check("L5822" in DOCX, "H the doc cites the resolver's definition line (L5822)")
+check("L5823" in DOCX, "H the doc cites the resolver's definition line (L5823)")
 check(re.search(r"run: python3 tools/test_resolver\.py", WFX),
       "H CI runs tools/test_resolver.py")
 check(WFX.count("- name: ") >= 37,

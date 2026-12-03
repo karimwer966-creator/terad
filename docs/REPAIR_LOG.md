@@ -249,3 +249,137 @@ Every call and member in the inserted block, checked line by line:
 84/84 host suites, release gate GO, layout clean, mirror byte-identical.
 **Terminal: awaiting the owner's F7 re-run — this is now the only item between
 the current tree and a compile certificate.**
+
+---
+
+## F8-1 — the room gate was refusing its own arithmetic (`ROOM_RR`)
+
+**Date:** 2026-12-03
+**Layer:** 2.3 Decision / shared geometry
+**File:** `MQL5/Include/QSMC/QSMC_Zones.mqh` — `QSMC_BuildGeometry()`
+**Severity:** Medium (invalid candidate published, then correctly refused; no
+order could be sent, but the refusal was unreadable and the geometry layer was
+emitting a trade with reward < risk)
+
+### Evidence
+
+The owner's terad v6.6.25 journal (2026-12-03, `[QSMC_ARB]`, hourly) reports the
+first refusal of every bar as:
+
+```
+ROOM_RR: LIMITED ROOM - RR to TP1 is 0.50, minimum is 1.50
+```
+
+`0.50` is the *documented* path: `QSMC_BuildGeometry` clamps TP1 to the nearest
+opposing barrier, and `CRoomGate` refuses a sub-`min_rr` target — "that is
+exactly the LIMITED ROOM case (R4)", per the source comment. Refusing it is
+correct. But the same function had a second, undocumented defect that makes the
+gate print numbers that cannot be reasoned about:
+
+```
+double t1=entry+(double)dir*risk*cfg.min_rr;   // risk = UNROUNDED stop
+...
+sl=MathRound(sl/t)*t;                          // stop rounded AFTER sizing
+double r2=(dir>0 ? entry-sl : sl-entry);       // risk = ROUNDED stop
+rr=MathAbs(tp1-entry)/r2;                      // mixes the two
+```
+
+When tick rounding moves the stop away from the entry, the published `rr` lands
+just under the floor that sized the target, and `CRoomGate` refuses with
+**"RR to TP1 is 1.50, minimum is 1.50"** — two identical printed numbers. The
+gate's `min_rr-1.0e-9` tolerance and the "round TP1 away from entry" comment were
+both compensating controls for this ordering, applied at the consumer instead of
+the source.
+
+### Fix
+
+Ordering only. The stop is rounded once, before any risk is measured; TP1 and
+`rr` are then sized from the same number the gate and the order will see. No
+threshold moved, no gate weakened, no path removed.
+
+### Proof
+
+- New `tools/test_geometry_room_contract.py` — a failing-first contract test
+  that models the arithmetic **and** pins the ordering in the shipped source.
+  It reproduced the defect before the fix (`rr=1.499500500` against a 1.50
+  floor, printing as "1.50") and passes after (`rr=1.500499500`).
+- `tools/test_arbiter.py`'s shadow model computed `rr` from the *unrounded*
+  risk, which is why it never saw the drift; it now mirrors the source order.
+- `tools/check_production_ready.py` registers the new suite; `qsmc-verify.yml`
+  runs it as its own step.
+- 85 host suites pass (one, `test_qats_dual_direction.py`, exceeds the default
+  timeout under load and passes at 300 s — a duration artifact, not a failure).
+  Release gate GO (1 pre-existing warning), layout 9/9, include-graph 7/7,
+  presets 10/10.
+
+**Terminal-pending:** F7 compile and a live journal re-read. The arithmetic is
+host-verified; the claim that this build prints a readable `ROOM_RR` refusal is
+not.
+
+---
+
+## F8-2 — the invariant verdict latched, and a disabled check published a PASS
+
+**Date:** 2026-12-03
+**Layer:** 2.2 Analysis / causal graph
+**File:** `nadir2.mq5` + `MQL5/Indicators/nadir2.mq5` (mirror pair) —
+`RunCausalGraphChecks()`, the `g_causal_invariants_ok` declaration, the `OnInit`
+reset, and the replay-audit mismatch branch
+**Severity:** Medium (a diagnostic that could not be read; no order path
+touched, and the trade-blocking semantics of the invariant are unchanged)
+
+### Evidence
+
+The owner's terad v6.6.25 journal shows one invariant failure at attach and then
+**no verdict line for the rest of the session** — not PASS, not FAIL:
+
+```
+[CausalInvariant] FAIL XAUUSD PERIOD_H4 ... | HTF availability invariant: HTF
+pivot lacks the full right-side confirmation window | CE_HTF_XAUUSD_...
+```
+
+Three source facts produced that silence:
+
+1. The flag was **latched**. `g_causal_invariants_ok=false` was set on the first
+   failure and restored only by `RunCausalGraphChecks` — but the replay branch
+   wrote `false` too, and neither writer could express "clean now". The published
+   state could not distinguish *broken now* from *broken once, at load*.
+2. The **disabled** branch set `g_causal_invariants_ok=true`, i.e. it published
+   "the invariants hold" for a check that never ran. That is the opposite of
+   fail-closed.
+3. Both the declaration and the `OnInit` reset initialised the flag to `true`,
+   so a session that had verified nothing presented itself as verified.
+
+A replay mismatch additionally wrote the invariant verdict, conflating a
+**determinism** finding with a **graph-validity** verdict in one flag.
+
+### Fix
+
+The verdict is per-pass and "not evaluated" is its own answer:
+
+- start `false` (unverified is not verified);
+- disabled ⇒ `false` + `"INVARIANTS NOT CHECKED"`, never an unearned PASS;
+- enabled ⇒ recomputed from the graph every pass;
+- recovery prints `[CausalInvariant] RECOVERED ...` so the journal cannot read as
+  a permanently broken graph that merely stopped complaining;
+- the replay audit no longer writes the invariant verdict.
+
+No threshold moved, no gate was weakened, and the invariant still blocks exactly
+what it blocked before.
+
+### Proof
+
+- New `tools/test_causal_verdict_contract.py` — failing-first, over **both** host
+  and deployed copies. It failed on all four defect probes before the fix and
+  passes after.
+- 86/86 host suites pass, including the five suites that pin line numbers in the
+  shared audit document; the 46-line insertion was re-anchored mechanically from
+  the exact diff (20 `ANCHORS`, 32 multi-line anchors, 19 `GUARDS`/`ORDER`
+  coordinates, 171 `L####` citations in the document, and 8 literal citations in
+  the sibling suites). Every re-anchored coordinate was verified by re-running
+  its own content probe, not by assuming a shift.
+- Release gate GO (1 pre-existing warning), layout 9/9, include-graph 7/7,
+  presets 10/10, mirror md5 identical, CRLF preserved.
+
+**Terminal-pending:** F7 compile, and one live session to confirm the journal now
+prints a verdict per pass and a RECOVERED line when a graph is valid again.

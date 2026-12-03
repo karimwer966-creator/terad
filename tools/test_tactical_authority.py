@@ -1004,7 +1004,9 @@ check(TEXT.count("TacticalObserve(") == 1,
 # below its 2026-11-16 coordinates; the probes below are unchanged).
 # Re-anchored to the v6.6.25 source on 2026-11-27 (+124 lines: the v6.6.25
 # header block, input group and globals above it; probes unchanged).
-FACT, FEED, HLINE, GATECALL  = 6220, 6231, 6238, 6121
+# Re-anchored 2026-12-03 (+1 line): AUDIT-F8-2 added one line to the invariant
+# flag's declaration above this block; probes unchanged.
+FACT, FEED, HLINE, GATECALL  = 6221, 6232, 6239, 6122
 check(tline(FACT).strip() == "STacticalFact _tf;", "C1 the fact is built at L%d" % FACT)
 check("TacticalObserve(_tf);" in tline(FEED), "C1 and fed at L%d" % FEED)
 check(GATECALL < FACT < FEED < HLINE,
@@ -1049,7 +1051,7 @@ check(TEXT.count("g_mtf_entry_blocked=true;") == 1,
 check(TEXT.count("g_tac_dir=bull?1:-1;") == 1,
       "C3 and the resolver's tactical leg has exactly one publisher (L5687)",
       "got %d" % TEXT.count("g_tac_dir=bull?1:-1;"))
-check(tline(6166) == "   g_tac_dir=bull?1:-1; g_tac_closed=closed_confirm;",   # v6.6.25: +124 lines
+check(tline(6167) == "   g_tac_dir=bull?1:-1; g_tac_closed=closed_confirm;",   # 2026-12-03: +1 line (F8-2)
       "C3 that publisher is the line Part B's ordering proof depends on")
 clr = region("void ClearMTFExecutionEntry()", "void UpdateMTFExecutionEntry()", "ClearMTFExecutionEntry")
 check("g_tac_dir=0; g_tac_closed=false;" in clr,

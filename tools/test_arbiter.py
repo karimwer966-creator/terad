@@ -316,6 +316,13 @@ def build_geometry(z: Zone, direction: int, entry: float, atr: float,
     sl = min(z.lo, entry) - buf if direction > 0 else max(z.hi, entry) + buf
     if sl <= 0:
         return None
+    # AUDIT-F8-1 (2026-12-03): round the stop BEFORE measuring the risk, exactly
+    # as QSMC_BuildGeometry now does. This model used to compute rr from the
+    # unrounded risk, which made it disagree with the shipped file and hid the
+    # drift the room gate was refusing on.
+    sl = round(sl / cfg.tick) * cfg.tick
+    if sl <= 0:
+        return None
     risk = entry - sl if direction > 0 else sl - entry
     if risk <= 0 or risk > cfg.max_stop_atr * atr:
         return None

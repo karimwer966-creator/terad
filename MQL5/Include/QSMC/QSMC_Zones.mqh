@@ -362,6 +362,18 @@ bool QSMC_BuildGeometry(const SQZone &z,const int dir,const double entry,
    else      sl=MathMax(z.hi,entry)+buf;
    if(!(sl>0.0)) return false;
 
+   // AUDIT-F8-1 (2026-12-03): round the stop BEFORE any risk is derived from
+   // it. The old order sized TP1 from the unrounded stop, rounded the stop
+   // afterwards, and recomputed rr from the rounded one - so a stop that
+   // rounded AWAY from the entry published rr just under the floor that had
+   // sized the target. CRoomGate then refused it with "RR to TP1 is 1.50,
+   // minimum is 1.50": two identical printed numbers and no way to reason
+   // about the refusal. Rounding first makes the published rr consistent with
+   // the published sl/tp1 by construction, and the gate's 1e-9 tolerance stops
+   // being load-bearing. This is ordering only - no threshold moves.
+   sl=MathRound(sl/t)*t;
+   if(!(sl>0.0)) return false;
+
    double risk=(dir>0 ? entry-sl : sl-entry);
    if(!(risk>0.0) || !MathIsValidNumber(risk)) return false;
    if(risk>cfg.max_stop_atr*atr) return false;
@@ -397,7 +409,10 @@ bool QSMC_BuildGeometry(const SQZone &z,const int dir,const double entry,
       t1=MathRound(t1/t)*t;
    if(!(t1>0.0)) return false;
 
-   sl=MathRound(sl/t)*t;
+   // AUDIT-F8-1: the stop was already rounded above, before the risk that
+   // sized TP1 was measured. Rounding it a second time here was the source of
+   // the mismatch this fix removes; r2 is now the same number the gate and the
+   // order will see.
    double r2=(dir>0 ? entry-sl : sl-entry);
    if(!(r2>0.0)) return false;
 

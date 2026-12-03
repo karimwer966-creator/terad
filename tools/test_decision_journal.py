@@ -612,10 +612,10 @@ for phrase in ("## 11.6 AUDIT-OBS1", "InpEnableDecisionJournal", "OBS_Record", "
                "tools/test_decision_journal.py", "CI step 35", "583",
                "transcript, not a voter", "no layer produced a verdict this bar"):
     check(phrase in DOCX, "K the doc states %r" % phrase)
-check("L6205" in DOCX, "K the doc cites OBS_Record's definition line (L6205)")
+check("L6206" in DOCX, "K the doc cites OBS_Record's definition line (L6206)")
 check("L889" in DOCX, "K the doc cites the journal flag's line (L889)")
-check("L4495" in DOCX, "K the doc cites the row struct's line (L4495)")
-check("L15767" in DOCX, "K the doc cites the OnCalculate record call (L15767)")
+check("L4496" in DOCX, "K the doc cites the row struct's line (L4496)")
+check("L15770" in DOCX, "K the doc cites the OnCalculate record call (L15770)")
 check(re.search(r"run: python3 tools/test_decision_journal\.py", WFX),
       "K CI runs tools/test_decision_journal.py")
 check(WFX.count("- name: ") >= 37, "K the workflow still wires every audit suite "

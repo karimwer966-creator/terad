@@ -131,7 +131,7 @@ check("RXN_Classify" in RXN,
 check(CRLF, "X0 nadir2.mq5 is still CRLF (an edit here must not normalise it)")
 
 # ------------------------------------------------- X1 the contract comment
-PIN = 40185
+PIN = 40223
 check(PIN <= len(lines), "X1 the pinned line exists", "%d lines" % len(lines))
 at = lines[PIN - 1] if PIN <= len(lines) else ""
 check("CLASSIFICATION ONLY" in at,
