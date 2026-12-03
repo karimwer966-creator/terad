@@ -94,6 +94,9 @@ jobs:
       - name: Causal invariant verdict (per-pass, no latch, no unearned PASS)
         run: python3 tools/test_causal_verdict_contract.py 2>&1 | tee out/test_causal_verdict_contract.log
 
+      - name: Arbiter counterfactual diagnosis (per-gate refused/alone)
+        run: python3 tools/test_arbiter_diagnosis_contract.py 2>&1 | tee out/test_arbiter_diagnosis_contract.log
+
       - name: v6.6.25 missed-trade fixes (real MQL5 bodies on the host - not F7, not the tester)
         run: python3 tools/test_missed_trade_fixes_native.py 2>&1 | tee out/test_missed_trade_fixes_native.log
 

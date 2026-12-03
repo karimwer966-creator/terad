@@ -138,6 +138,44 @@ whole-file validated, and blocking on any malformed row.
 
 ---
 
+## §2b Measure the gates before changing any threshold (finding F9)
+
+**Why.** The journal can only name the FIRST gate that refuses a candidate
+(`QSMC_Arbiter.mqh`: `EvaluateCandidate()` returns on the first `GATE_FAIL`).
+`LOCATION` runs third, so a candidate refused for location is never asked about
+room or bias. "Relax threshold X" therefore cannot be evaluated in advance: the
+number of signals it would admit is unknown.
+
+**What to do.**
+
+1. Attach the indicator as usual, then set **`InpArbDiagnoseAllBars = true`** in
+   the Inputs tab (it is the only new input, default `false`).
+2. Leave every other input at its shipping default. Do **not** change a
+   threshold in this run — the point is to measure the gates as they ship.
+3. Run for **one full week** on XAUUSD in `ANALYSIS ONLY` mode. Keep the journal.
+4. Send back every line beginning `[QSMC_DIAG]`.
+
+**What you will get.** For each closed bar with a candidate, one summary line and
+one line per refusing gate:
+
+```
+[QSMC_DIAG]   ROOM_RR refused=14 alone=3 | LIMITED ROOM - RR to TP1 is 0.50, minimum is 1.50
+```
+
+* `refused=` how many candidates this gate refused.
+* `alone=` how many it refused **and no other gate did** — i.e. exactly what
+  relaxing this one threshold would admit, counted instead of argued.
+
+**Reading it honestly.** A gate with `alone=0` that keeps appearing is *not* the
+constraint, however often it is named first in the journal. A gate with a high
+`alone` is the one worth a real conversation. Neither number is evidence of
+profit: a candidate that survives a relaxed gate is a candidate, not an edge.
+
+**Cost.** `false` costs nothing and changes nothing. `true` adds one read-only
+pass over the gates per closed bar and one journal line per refusing gate.
+
+---
+
 ## §8 Run the host suite yourself
 
 ```

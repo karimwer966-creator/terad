@@ -50,6 +50,40 @@ struct SArbiterReport
   };
 
 //+------------------------------------------------------------------+
+// AUDIT-F9: MEASURED diagnosis, not a second opinion.
+//
+// Finalize() stops at the first gate that refuses a candidate, so the journal
+// can only ever name gate #1 in the fixed order (LOCATION -> BIAS -> ROOM ->
+// ...). A candidate refused by LOCATION is never asked about ROOM, and
+// "relaxing gate X would let N more through" cannot be answered in advance.
+//
+// SGateDiagnosis answers it without changing anything: a READ-ONLY pass that
+// asks every gate about every candidate, so the report can say, per gate, how
+// many candidates it refuses and how many it refuses ALONE. "Alone" is the
+// number the owner needs: it is what relaxing that one threshold would buy,
+// measured instead of argued.
+//
+// Nothing here can publish a signal. It writes no candidate, no report field
+// Finalize() reads, and no alert.
+//+------------------------------------------------------------------+
+#define QSMC_DIAG_MAX_GATES  16
+struct SGateDiagnosis
+  {
+   string            name;            // IGate::Name()
+   int               refused;         // candidates this gate refuses
+   int               blocked_alone;   // refused by THIS gate and no other
+   string            reason_first;    // that gate's words, verbatim
+  };
+
+struct SArbDiagnosis
+  {
+   int               candidates;      // candidates examined
+   int               gates;           // gates examined
+   SGateDiagnosis    gate[QSMC_DIAG_MAX_GATES];
+   string            summary;         // one line for the journal
+  };
+
+//+------------------------------------------------------------------+
 class CSignalArbiter
   {
 private:
@@ -314,6 +348,117 @@ public:
         }
       out.state=final_state;
       return true;
+     }
+
+   //------------------------------------------------------------------
+   // AUDIT-F9: read-only counterfactual diagnosis.
+   //
+   // Asks EVERY gate about the candidate and records the verdict, instead of
+   // stopping at the first refusal the way EvaluateCandidate() must. For each
+   // candidate it then records, per gate, whether that gate refused it and
+   // whether it was the ONLY gate that refused it. The second number is the
+   // counterfactual the owner needs: it is what relaxing exactly that one
+   // threshold would admit, measured on the live chart instead of argued.
+   //
+   // READ-ONLY by construction: the candidate is a const reference, the
+   // arbiter's report is not touched, and nothing here can reach the alert
+   // manager or the send path. Deleting this method would not change which
+   // signals are published by one bar.
+   //------------------------------------------------------------------
+   void              DiagnoseCandidate(const SSignalCandidate &c,const SGateCtx &ctx,
+                                       const SQsmcArbConfig &cfg,const CZoneRegistry &zones,
+                                       SArbDiagnosis &out)
+     {
+      out.candidates=1;
+      out.gates=0;
+      out.summary="";
+      int gate_n=(int)MathMin(m_gate_count,QSMC_DIAG_MAX_GATES);
+      for(int g=0;g<QSMC_DIAG_MAX_GATES;g++)
+        {
+         out.gate[g].name="";
+         out.gate[g].refused=0;
+         out.gate[g].blocked_alone=0;
+         out.gate[g].reason_first="";
+        }
+
+      bool failed[QSMC_DIAG_MAX_GATES];
+      int  fail_n=0;
+      for(int g=0;g<gate_n;g++)
+        {
+         failed[g]=false;
+         string reason="";
+         int    ds=(int)SIG_WATCH;
+         ENUM_GATE_RESULT r=m_gates[g].Evaluate(c,ctx,cfg,zones,reason,ds);
+         out.gate[g].name=m_gates[g].Name();
+         if(r==GATE_FAIL)
+           {
+            failed[g]=true;
+            fail_n++;
+            out.gate[g].refused=1;
+            out.gate[g].reason_first=reason;
+           }
+        }
+      //--- a gate "blocks alone" only when it is the SOLE failure. With two or
+      //--- more failures, relaxing one of them changes nothing, so counting it
+      //--- would overstate what a threshold change buys.
+      if(fail_n==1)
+         for(int g=0;g<gate_n;g++)
+            if(failed[g]) out.gate[g].blocked_alone=1;
+
+      out.gates=gate_n;
+      string line="";
+      for(int g=0;g<gate_n;g++)
+         if(out.gate[g].refused>0)
+            line+=(line==""?"":"; ")+out.gate[g].name+
+                  (out.gate[g].blocked_alone>0?" (ALONE)":"")+": "+out.gate[g].reason_first;
+      out.summary=(line==""?"no gate refused this candidate":line);
+     }
+
+   //------------------------------------------------------------------
+   // AUDIT-F9: run the counterfactual over every candidate this bar.
+   //
+   // MUST be called before Finalize(), because Finalize() consumes the
+   // candidate list. It reads m_cands and writes only `out`; it does not
+   // remove, reorder, or modify a single candidate, so the bar that follows
+   // is byte-identical to the bar that would have run without it.
+   //------------------------------------------------------------------
+   void              DiagnoseBar(const SGateCtx &ctx,const SQsmcArbConfig &cfg,
+                                 const CZoneRegistry &zones,SArbDiagnosis &out)
+     {
+      out.candidates=0;
+      out.gates=0;
+      out.summary="";
+      for(int g=0;g<QSMC_DIAG_MAX_GATES;g++)
+        {
+         out.gate[g].name="";
+         out.gate[g].refused=0;
+         out.gate[g].blocked_alone=0;
+         out.gate[g].reason_first="";
+        }
+      for(int i=0;i<m_cand_count;i++)
+        {
+         SArbDiagnosis one;
+         DiagnoseCandidate(m_cands[i],ctx,cfg,zones,one);
+         DiagnoseAccumulate(one,out);
+        }
+      if(out.candidates<=0) out.summary="no candidate on this bar";
+     }
+
+   //--- Accumulate one candidate's diagnosis into a session total. Kept
+   //--- separate so DiagnoseCandidate() stays a pure per-candidate function and
+   //--- the caller decides when to reset.
+   void              DiagnoseAccumulate(const SArbDiagnosis &one,SArbDiagnosis &total)
+     {
+      if(total.gates==0) total.gates=one.gates;
+      total.candidates+=one.candidates;
+      for(int g=0;g<one.gates && g<QSMC_DIAG_MAX_GATES;g++)
+        {
+         if(total.gate[g].name=="") total.gate[g].name=one.gate[g].name;
+         total.gate[g].refused+=one.gate[g].refused;
+         total.gate[g].blocked_alone+=one.gate[g].blocked_alone;
+         if(total.gate[g].reason_first=="" && one.gate[g].reason_first!="")
+            total.gate[g].reason_first=one.gate[g].reason_first;
+        }
      }
 
    //------------------------------------------------------------------

@@ -45,6 +45,11 @@ input bool   InpArbPopup                = true;    // Alert() popup on a publish
 input bool   InpArbPush                 = false;   // SendNotification() push
 input bool   InpArbSound                = false;   // PlaySound()
 input bool   InpArbVerboseLog           = false;   // Print() every gate verdict per closed bar
+// AUDIT-F9: ask EVERY gate about every candidate and report, per gate, how many
+// candidates it refuses and how many it refuses ALONE. The second number is
+// what relaxing that one threshold would admit - measured, not argued. Read
+// only: it cannot change which signal is published. Default OFF.
+input bool   InpArbDiagnoseAllBars      = false;   // print the per-gate counterfactual every closed bar
 input bool   InpArbCSVLog               = false;   // write the signal CSV journal (MQL5/Files)
 
 //--- location (R1)
