@@ -495,7 +495,7 @@ for phrase in ("## 11.5 AUDIT-SC1", "InpEnableScalping", "SCALP_", "MOM", "EDGE"
                "confluence count, not a probability", "tools/test_scalping.py",
                "CI step 34", "583", "QSMC_PRESET_SCALPER"):
     check(phrase in DOCX, "K the doc states %r" % phrase)
-check("L5981" in DOCX, "K the doc cites SCALP_Update's definition line (L5981)")
+check("L5982" in DOCX, "K the doc cites SCALP_Update's definition line (L5982)")
 check("L873" in DOCX, "K the doc cites the overlay flag's line (L873)")
 check(re.search(r"run: python3 tools/test_scalping\.py", WFX),
       "K CI runs tools/test_scalping.py")

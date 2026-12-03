@@ -106,6 +106,7 @@ CHECKS = [
     ("why-no-trades", [sys.executable, "tools/test_why_no_trades.py"]),
     ("structure-events", [sys.executable, "tools/test_structure.py"]),
     ("geometry-rr-contract", [sys.executable, "tools/test_geometry_room_contract.py"]),
+    ("causal-verdict-contract", [sys.executable, "tools/test_causal_verdict_contract.py"]),
     ("zone-scoring", [sys.executable, "tools/test_zone_scoring.py"]),
     ("edgebook", [sys.executable, "tools/test_edgebook_contract.py"]),
     ("liquidity-value-runtime", [sys.executable, "tools/test_liquidity_value_runtime.py"]),

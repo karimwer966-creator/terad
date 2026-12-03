@@ -4010,7 +4010,8 @@ datetime        g_htf_last_availability_time=0;
 datetime        g_d1_last_event_time=0;
 datetime        g_d1_last_confirmation_time=0;
 datetime        g_d1_last_availability_time=0;
-bool            g_causal_invariants_ok=true;
+bool            g_causal_invariants_ok=false;   // AUDIT-F8-2: unverified, not "true".
+                                             // Only RunCausalGraphChecks() may raise it.
 bool            g_replay_audit_pending=false;
 bool            g_replay_equivalence_ok=true;
 datetime        g_replay_expected_time=0;
@@ -15758,7 +15759,9 @@ AlertDispatcherClear();
    g_d1_last_event_time=0; g_d1_last_confirmation_time=0; g_d1_last_availability_time=0;
    g_selected_sweep_event=g_selected_displacement_event=-1;
    g_selected_structure_event=g_selected_zone_event=-1;
-   g_causal_invariants_ok=true;
+   // AUDIT-F8-2: a fresh session has verified nothing yet. Starting the flag
+   // at "true" published a verdict that no check had produced.
+   g_causal_invariants_ok=false;
    g_replay_audit_pending=false;
    g_replay_equivalence_ok=true;
    g_replay_expected_time=0;
@@ -16552,7 +16555,12 @@ int OnCalculate(const int rates_total, const int prev_calculated,
          if(rebuilt_hash!=g_replay_expected_hash)
          {
             g_replay_equivalence_ok=false;
-            g_causal_invariants_ok=false;
+            // AUDIT-F8-2: a replay mismatch is a DETERMINISM finding, not a
+            // graph-validity verdict. Writing g_causal_invariants_ok here
+            // installed a latched false that RunCausalGraphChecks could not
+            // clear on a later clean pass, and it conflated two independent
+            // checks in one flag. The mismatch keeps its own flag and its own
+            // status line.
             g_replay_audit_status="MISMATCH";
             Print("[CausalReplay] FAIL ",_Symbol," ",EnumToString((ENUM_TIMEFRAMES)_Period),
                   " incremental/full mismatch @ ",TimeToString(g_buf_t[closed]),replay_origin);
@@ -18813,9 +18821,30 @@ ulong CausalGraphFingerprint()
 
 void RunCausalGraphChecks(const datetime closed_time)
 {
+   // AUDIT-F8-2 (2026-12-03): the verdict is PER-PASS, and "not evaluated" is
+   // its own answer.
+   //
+   //  (a) It used to LATCH. One failure at load set g_causal_invariants_ok
+   //      false and nothing but a later call could clear it - and a later call
+   //      that was clean still reported the old failure, because the flag was
+   //      only ever written, never recomputed from a clean graph. The owner's
+   //      2026-12-03 journal shows one [CausalInvariant] FAIL at attach and
+   //      then no verdict line at all for the rest of the session: the state
+   //      could not tell "broken now" from "broken once".
+   //  (b) The disabled branch set the flag TRUE, i.e. it published "the
+   //      invariants hold" for a check that never ran. Fail-closed means the
+   //      operator must not read a PASS that nothing produced.
+   //
+   // Nothing consumes these flags today (docs/QSMC_AUDIT_2026-11-25.md AUD-08),
+   // and that is exactly why the fix belongs here: a future consumer must not
+   // inherit a stale false, and must not inherit an unearned true.
    if(!InpEnableCausalInvariantChecks)
    {
-      g_causal_invariants_ok=true;
+      // Not evaluated is not a verdict about the graph. Keep the flag false -
+      // the fail-closed value - and say so in the status, so a clean session
+      // never presents itself as verified.
+      g_causal_invariants_ok=false;
+      g_replay_audit_status="INVARIANTS NOT CHECKED";
       return;
    }
    string reason="";
@@ -18825,6 +18854,15 @@ void RunCausalGraphChecks(const datetime closed_time)
       g_replay_audit_status="INVARIANT FAIL";
       Print("[CausalInvariant] FAIL ",_Symbol," ",EnumToString((ENUM_TIMEFRAMES)_Period),
             " @ ",TimeToString(closed_time)," | ",reason);
+   }
+   else if(g_replay_audit_status=="INVARIANT FAIL")
+   {
+      // Recovery is stated as loudly as the failure. Without this the journal
+      // reads as a permanently broken graph that simply stopped complaining.
+      g_replay_audit_status="PASS";
+      Print("[CausalInvariant] RECOVERED ",_Symbol," ",
+            EnumToString((ENUM_TIMEFRAMES)_Period)," @ ",TimeToString(closed_time),
+            " | the graph satisfies every invariant again");
    }
 }
 
