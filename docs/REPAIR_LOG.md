@@ -249,3 +249,69 @@ Every call and member in the inserted block, checked line by line:
 84/84 host suites, release gate GO, layout clean, mirror byte-identical.
 **Terminal: awaiting the owner's F7 re-run — this is now the only item between
 the current tree and a compile certificate.**
+
+---
+
+## F8-1 — the room gate was refusing its own arithmetic (`ROOM_RR`)
+
+**Date:** 2026-12-03
+**Layer:** 2.3 Decision / shared geometry
+**File:** `MQL5/Include/QSMC/QSMC_Zones.mqh` — `QSMC_BuildGeometry()`
+**Severity:** Medium (invalid candidate published, then correctly refused; no
+order could be sent, but the refusal was unreadable and the geometry layer was
+emitting a trade with reward < risk)
+
+### Evidence
+
+The owner's terad v6.6.25 journal (2026-12-03, `[QSMC_ARB]`, hourly) reports the
+first refusal of every bar as:
+
+```
+ROOM_RR: LIMITED ROOM - RR to TP1 is 0.50, minimum is 1.50
+```
+
+`0.50` is the *documented* path: `QSMC_BuildGeometry` clamps TP1 to the nearest
+opposing barrier, and `CRoomGate` refuses a sub-`min_rr` target — "that is
+exactly the LIMITED ROOM case (R4)", per the source comment. Refusing it is
+correct. But the same function had a second, undocumented defect that makes the
+gate print numbers that cannot be reasoned about:
+
+```
+double t1=entry+(double)dir*risk*cfg.min_rr;   // risk = UNROUNDED stop
+...
+sl=MathRound(sl/t)*t;                          // stop rounded AFTER sizing
+double r2=(dir>0 ? entry-sl : sl-entry);       // risk = ROUNDED stop
+rr=MathAbs(tp1-entry)/r2;                      // mixes the two
+```
+
+When tick rounding moves the stop away from the entry, the published `rr` lands
+just under the floor that sized the target, and `CRoomGate` refuses with
+**"RR to TP1 is 1.50, minimum is 1.50"** — two identical printed numbers. The
+gate's `min_rr-1.0e-9` tolerance and the "round TP1 away from entry" comment were
+both compensating controls for this ordering, applied at the consumer instead of
+the source.
+
+### Fix
+
+Ordering only. The stop is rounded once, before any risk is measured; TP1 and
+`rr` are then sized from the same number the gate and the order will see. No
+threshold moved, no gate weakened, no path removed.
+
+### Proof
+
+- New `tools/test_geometry_room_contract.py` — a failing-first contract test
+  that models the arithmetic **and** pins the ordering in the shipped source.
+  It reproduced the defect before the fix (`rr=1.499500500` against a 1.50
+  floor, printing as "1.50") and passes after (`rr=1.500499500`).
+- `tools/test_arbiter.py`'s shadow model computed `rr` from the *unrounded*
+  risk, which is why it never saw the drift; it now mirrors the source order.
+- `tools/check_production_ready.py` registers the new suite; `qsmc-verify.yml`
+  runs it as its own step.
+- 85 host suites pass (one, `test_qats_dual_direction.py`, exceeds the default
+  timeout under load and passes at 300 s — a duration artifact, not a failure).
+  Release gate GO (1 pre-existing warning), layout 9/9, include-graph 7/7,
+  presets 10/10.
+
+**Terminal-pending:** F7 compile and a live journal re-read. The arithmetic is
+host-verified; the claim that this build prints a readable `ROOM_RR` refusal is
+not.
