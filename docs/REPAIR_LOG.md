@@ -173,3 +173,79 @@ but a compile is still the only certificate).
 | NS2 | Session-hour timezone is a behaviour change needing tester evidence. |
 | NS3 | News scope widening is a strategy decision for the owner. |
 | EX3 | The downstream risk fit-loop can only make it more conservative; leave it. |
+
+---
+
+## F7-1 — the NS1 fix did not compile (`MqlCalendarEvent.currency`)
+
+**Commit** `fix(analysis): F7-1 remove invented MqlCalendarEvent field`
+**Severity** High (release blocker) · **Layer** Analysis · **Status** fixed,
+awaiting the owner's F7 re-run
+
+### Evidence first — the owner's F7 output, 2026-12-02
+
+```
+undeclared identifier 'currency'                       nadir2.mq5  45863  19
+implicit conversion from 'unknown' to 'string'         nadir2.mq5  45863  19
+1 errors, 1 warnings
+```
+
+### Root cause
+
+`MTF_SniperIsNewsBlackout()` read `ev.currency` to skip non-USD calendar rows.
+`MqlCalendarEvent` has **no `currency` field** — currency lives on
+`MqlCalendarValue.country_id` → `MqlCalendarCountry.currency`. The line was
+written from memory instead of from the API contract.
+
+It was also **redundant**: `CalendarValueHistory(values,q_from,q_to,NULL,"USD")`
+already takes the currency as a query parameter, so every returned row is USD by
+construction. The layered repository I cited as the design reference never reads
+a currency field for the same reason (`QSMC_NewsFilter.mqh:93` passes `"USD"`,
+`:104` tests only importance). I copied its intent and invented a field it had
+deliberately avoided.
+
+### The fix
+
+The per-row currency test is removed; the USD scope remains the query argument,
+with a comment naming where the currency actually lives so the next reader does
+not re-add it.
+
+### Regression test (added, RED proven)
+
+`tools/test_news_failclosed.py` section **E** pins the struct members the news
+rule may touch against an allowlist of real `MqlCalendarValue` /
+`MqlCalendarEvent` members. Re-introducing the bug reproduces the failure:
+
+```
+FAIL E ev.currency is not a documented MQL5 MqlCalendarEvent member - this exact
+       class of guess produced the F7 error "undeclared identifier 'currency'"
+       on 2026-12-02
+```
+
+The host `g++` harness could never have caught this: it executes the *decision*
+logic with the calendar stubbed out, so it never parses a field name. Section E
+is the compensating control, not a substitute for F7.
+
+### Why my own review missed it (recorded deliberately)
+
+I grepped the domain functions I originally suspected
+(`MQL5_NEWS`, `CalendarValueHistory`) and then wrote new API code from memory
+without a compile in the loop. The audit brief forbids inventing MQL5
+behaviour; this violated that rule. The mitigation is structural — an allowlist
+test over the API surface plus, from now on, a statement in every commit that
+touches terminal API that the field/call list was verified against the
+documented struct rather than recalled.
+
+### Full API surface re-audited after the fix
+
+Every call and member in the inserted block, checked line by line:
+`ArraySize`, `CalendarValueHistory`, `CalendarEventById`, `GetLastError`,
+`ResetLastError`, `TimeToStruct`, `StructToTime`, `TimeToString`,
+`IntegerToString`, `Print`; members `MqlDateTime.{hour,min,sec}`,
+`MqlCalendarValue.{event_id,time}`, `MqlCalendarEvent.importance`. All exist.
+
+### Proof
+
+84/84 host suites, release gate GO, layout clean, mirror byte-identical.
+**Terminal: awaiting the owner's F7 re-run — this is now the only item between
+the current tree and a compile certificate.**

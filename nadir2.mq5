@@ -45860,7 +45860,11 @@ bool MTF_SniperIsNewsBlackout(const datetime bar_time)
                cal_ok=false;
                break;
             }
-            if(ev.currency!="USD")      continue;   // calendar returned a non-USD row
+            //--- Currency scope is enforced by the QUERY
+            //--- (CalendarValueHistory(...,"USD")), not by a per-row test:
+            //--- MqlCalendarEvent carries no currency field (currency lives on
+            //--- MqlCalendarValue via country_id -> MqlCalendarCountry).
+            //--- Tested by tools/test_news_failclosed.py section E.
             if(ev.importance!=CALENDAR_IMPORTANCE_HIGH) continue;
             datetime et=values[i].time;
             if(et<=0) { cal_ok=false; break; }      // unknown time: cannot exclude
