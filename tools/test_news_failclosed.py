@@ -281,6 +281,51 @@ def test_single_news_rule():
           "D no second news-blackout implementation")
 
 
+# =====================================================================
+# E. TERMINAL-API SURFACE
+# =====================================================================
+# --- The host compiler proves the DECISION logic. It cannot know the MQL5
+# --- terminal API, so a field read from memory compiles here and fails in
+# --- MetaEditor. That is exactly what happened on the first release of this
+# --- fix: `ev.currency` was written against MqlCalendarEvent, which has no
+# --- such field (currency lives on MqlCalendarValue via country_id ->
+# --- MqlCalendarCountry). F7 reported:
+# ---     undeclared identifier 'currency'   nadir2.mq5 45863 19
+# ---     implicit conversion from 'unknown' to 'string'
+# --- This section pins the struct members this code is allowed to touch, so
+# --- the next "I am sure the field is called ..." fails here instead of at F7.
+CALENDAR_FIELDS = {
+    # MqlCalendarValue: the returned rows
+    "values[i]": {"event_id", "time", "period", "revision", "actual_value",
+                  "prev_value", "revised_prev_value", "impact_type"},
+    # MqlCalendarEvent: metadata looked up by id
+    "ev": {"id", "type", "sector", "frequency", "time_mode", "country_id",
+           "unit", "importance", "multiplier", "digits", "source_url",
+           "event_code", "name"},
+}
+
+
+def test_calendar_api_surface():
+    body = extract_function(TEXT, r"bool\s+MTF_SniperIsNewsBlackout\s*\([^)]*\)")
+    if body is None:
+        return
+    # every `<obj>.<field>` read in the news rule must be on the allowlist
+    for m in re.finditer(r"\b(values\[i\]|ev)\.([A-Za-z_]\w*)", body):
+        obj, field = m.group(1), m.group(2)
+        check(field in CALENDAR_FIELDS[obj],
+              "E %s.%s is not a documented MQL5 %s member - this exact class of "
+              "guess produced the F7 error \"undeclared identifier 'currency'\" "
+              "on 2026-12-02" % (obj, field,
+                                 "MqlCalendarValue" if obj.startswith("values")
+                                 else "MqlCalendarEvent"))
+    # the currency scope must come from the query, not from a per-row field
+    check('"USD"' in body,
+          "E the USD scope must be passed to CalendarValueHistory(), which is "
+          "where the API takes it")
+
+
+test_calendar_api_surface()
+
 test_no_test_mode_bypass()
 test_empty_calendar_is_not_clear()
 test_metadata_failure_is_not_skipped()
