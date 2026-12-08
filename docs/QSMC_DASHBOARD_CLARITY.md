@@ -62,45 +62,88 @@ engine's existing eligibility; if the macro direction display is mixed, the
 card downgrades its wording to `LOCAL READY / DIRECTION MIXED - WAIT`. The
 existing authoritative signal lifecycle remains the only signal authority.
 
-## Grouped SMC explainability panel (display-only addendum)
+## One card: grouped SMC rows + ZONE INTELLIGENCE (v6.6.26)
 
-A second, **display-only** card is drawn below the compact decision card. It
-groups the facts an operator was already collecting from tooltips into six
-headings: `MARKET CONTEXT`, `LIQUIDITY ANALYSIS`, `MARKET STRUCTURE`,
-`ZONE ANALYSIS`, `SIGNAL ENGINE`, and the three verdict rows `BUY`, `SELL`,
-`WATCH`. The rows read existing Core / PMI / ZRE / RXN / MTF-Sniper state; they
-do not publish a buffer, plot, input, enum, preset, alert, order or gate. The
-`BUY` and `SELL` rows say `CONFIRMED`, `CANDIDATE (NOT ENTRY)` or `no
+**v6.6.26 removed the second panel.** Until v6.6.25 the grouped SMC card was a
+separate `DrawGroupedSMCDashboard()` surface with its own background, its own
+`if(y+height>chart_h-6) y=8;` fallback and its own truncation rule — which is why
+two cards were visible on the same chart, one of them half-drawn over the other.
+Both surfaces are now **one array and one background**: `DrawQuantumDashboard()`
+is the only card, and the grouped rows are appended to it.
+
+The grouped rows keep their six headings — `MARKET CONTEXT`, `LIQUIDITY
+ANALYSIS`, `MARKET STRUCTURE`, `ZONE ANALYSIS`, `SIGNAL ENGINE` — and the three
+verdict rows `BUY`, `SELL`, `WATCH`, and they start with the line
+`GROUPED SMC | display only (NOT ENTRY)`. The rows read existing Core / PMI /
+ZRE / RXN / MTF-Sniper state; they publish no buffer, input, enum, preset, alert,
+order or gate. `BUY` and `SELL` say `CONFIRMED`, `CANDIDATE (NOT ENTRY)` or `no
 candidate`; `WATCH` names the Core state, its blocker and the existing
 `AlertWhyNoPopup()` reason. `CONFIRMED` is a read-only mirror of the published
 Core buffer / resolver verdict, never an entry authorization.
 
-The panel degrades gracefully while higher-timeframe indicator handles are
-still calculating. When `g_sniper_data_ready` is false, the second row starts
-with `DATA_WAITING` and prints the existing `g_sniper_data_status` reason plus
-the not-ready `ATR_*` / `ADX_H1` handles. This is the `4806` "indicator data
-not ready" condition, **not** a short-history bug and not proof that the EA
-reader failed. The tooltip says what to do: open `W1 / D1 / H4 / H1` once,
-raise `Max bars in chart`, wait two to three minutes, then read the panel;
-successful recovery is silent. When the risk inputs are aligned but optional
-HTF volatility is still loading, the row reads `DATA_READY (risk inputs
-aligned) | optional HTF still loading: ...`. With the Sniper engine switched
-off, the row says the Core/PMI rows still display.
+The rows degrade gracefully while higher-timeframe indicator handles are still
+calculating. When `g_sniper_data_ready` is false, the data row starts with
+`DATA_WAITING` and prints the existing `g_sniper_data_status` reason plus the
+not-ready `ATR_*` / `ADX_H1` handles. This is the `4806` "indicator data not
+ready" condition, **not** a short-history bug and not proof that the EA reader
+failed. The tooltip says what to do: open `W1 / D1 / H4 / H1` once, raise
+`Max bars in chart`, wait two to three minutes, then read the card; successful
+recovery is silent.
 
-The new objects stay in the existing `PFX+"CORE_DASH_"` primary family
-(`CORE_DASH_GRP_BG` and `CORE_DASH_GRP_ROW_*`), so the clean chart profile and
-Minimal display mode already classify and allow them. Object creation is
-in-place: the two reusable `GroupedDashEnsure*()` helpers replace the two
-existing `ObjectCreate()` call sites, keeping the pinned count at 16. Rows that
-do not fit the remaining chart height collapse into a `... +N more (hover)`
-row, and every full row stays in the object tooltip. Both `nadir2.mq5` copies
-remain byte-identical and pure CRLF. No `ChartRedraw()` was added and the
-paint-slice guard is unchanged.
+### Row budget and width, in that order
 
-This grouped panel is explainability only: it cannot arm live trading, change
-CE's dry-run default, approve AUD-03/04/05, or replace the authoritative signal
-lifecycle. F7 / MetaEditor compilation, Strategy Tester, broker ticks, a
-live/demo MT5 run and 24-hour paper observation remain operator-only evidence.
+The card draws its status rows, then the grouped rows, then the ranked zone
+rows, and **only then** applies the operator's budget
+(`InpDashboardMaxRows`, bounded by `SCN_DASH_MAX_ROWS`). What the budget hides
+is named in one dim row (`... +N more (hover)`) and every full row — hidden or
+not — is in the object tooltip.
+
+Width no longer **deletes** anything. The card is measured from its own widest
+row and clamped to the room left of the newest candles
+(`room_w = min(chart_w - 16, InpDashboardMaxWidthPx)`), so a number can never be
+cut mid-string; the old 430 px / 40 % cap plus row-dropping loop is gone.
+
+## ZONE INTELLIGENCE — the strongest reversal areas
+
+`InpShowZoneIntel` (default `true`, display only) turns on the ranked-area pass.
+Once per closed bar the indicator harvests the areas it already tracks — the ZRE
+zone registry (with its `sources` string decomposed into OB / FVG / liquidity /
+structure / profile / PD kinds), order blocks, fair value gaps, the liquidity
+ledger and the volume profile — evaluates each one in
+`MQL5/Include/QSMC/QSMC_ZoneIntel.mqh`, retires the dead ones **by rule**, and
+ranks what is left.
+
+| Question | Rule |
+|---|---|
+| How strong is it? | `score` 0-100 = base 30 + confluence 20 (independent KINDS, never a re-counted detection) + session 20 + HTF alignment ±12 + freshness 10 + reach 8 |
+| Which session matters? | `LDN/NY overlap` 100 > `LONDON` 96 > `NEW YORK` 92 > `ASIA` 45 > off-session 30 |
+| Is it still alive? | seven named death rules, checked in a fixed order: invalid → malformed band → no ATR → no role → consumed (swept / mitigated) → closed-break → exhausted (`InpZoneIntelMaxTouches` + 1 touches) → aged → weak (`InpZoneIntelMinStrength`) → no room (`InpZoneIntelMinRoomATR`) |
+| What happens to a dead area? | **it is deleted from the chart in the same pass**, and it leaves the ranking. It is not hidden, not faded, not kept "for reference" |
+| What is drawn? | `InpZoneIntelTopShown` bands (default 2, clamped to 1-3). Rank 1 is solid and bright, lower ranks fade; each band names its retest edge, its invalidation and the first opposing barrier in the tooltip |
+| Does it trade? | No. The area is context. `Core remains the only execution authority` is printed in the tooltip, and the section calls no trade, alert or push API |
+
+Two identical questions are answered twice on the card: the **area rows**
+(`#1 DEMAND 3770.10-3774.30 | 78/100 | LONDON | OB+FVG+LIQ`) and the **plan row**
+behind each (`retest 3772.20 | inv 3766.40 | 0.8 ATR away`). The tooltip adds
+the area census for the bar: `N evaluated, M live, K retired, E object(s)
+removed this bar`.
+
+An area whose band overlaps an already-taken area by ≥ 70 % of the **smaller**
+band, on the same side, is merged into it (kinds, sessions and strength are
+unioned) instead of being drawn twice — that is why the chart shows fewer,
+stronger boxes rather than a wall of overlapping ones.
+
+The ranked bands stay in the classified secondary level family (`PFX+"ZNI_A_"`,
+`QCL-17`), so the clean chart profile keeps them and the layer switch can hide
+them. `ObjectCreate()` sites went from 16 to 17 (one, for the ranked bands), no
+`ChartRedraw()` was added, and both `nadir2.mq5` copies remain byte-identical
+and pure CRLF.
+
+This whole section is explainability and analysis only: it cannot arm live
+trading, change CE's dry-run default, approve AUD-03/04/05, or replace the
+authoritative signal lifecycle. F7 / MetaEditor compilation, Strategy Tester,
+broker ticks, a live/demo MT5 run and 24-hour paper observation remain
+operator-only evidence.
 
 MetaEditor is not available in the repository test environment. Run
 `python3 tools/test_dashboard_clarity.py`, `python3 tools/static_check.py`, and the

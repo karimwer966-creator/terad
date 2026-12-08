@@ -728,16 +728,19 @@ check(m is not None and m.start() < c_all.find("CF_SelfTest(mtee_fail)"),
       "D7 the self-test sits under the existing InpMTEERunSelfTest gate")
 
 # D8 the dashboard surface: TOOLTIP only, never the 11-row card
-card_i = TEXT.find("string lines[11]; color cols[11]; int ln=0;")
+card_i = TEXT.find("string lines[SCN_DASH_MAX_ROWS]; color cols[SCN_DASH_MAX_ROWS]; int ln=0;")
 check(card_i > 0, "D8 the card builder is still present")
-card_seg = TEXT[card_i:card_i + 9000]
-card_j = card_seg.find("if(ln>11) ln=11;")
-check(card_j > 0, "D8 the card's 11-row cap is still present")
+card_seg = TEXT[card_i:card_i + 40000]
+card_j = card_seg.find("int rows_total=ln;                       // before any budget or width cut")
+check(card_j > 0, "D8 the card's row budget is still present (applied last, one card)")
 n_rows = len(re.findall(r"lines\[ln\]\s*=", card_seg[:card_j]))
-check(n_rows == 13, "D8 the card still has exactly 13 candidate rows - CF added none",
+check(n_rows == 13, "D8 the card still has exactly 13 candidate rows - CF added none (grouped/zone rows are appended after the budget)",
       str(n_rows))
-check("g_cf_" not in card_seg[:card_j],
-      "D8 no confluence value was written into the card's row budget")
+# v6.6.26: the rows themselves, not the whole segment - the CF tooltip block
+# legitimately lives between the rows and the budget now.
+rows_cf = re.findall(r"lines\[ln\]\s*=[^;\n]{0,200};", card_seg[:card_j])
+check(not [r for r in rows_cf if "g_cf_" in r],
+      "D8 no confluence value was written into a card row")
 tt = re.search(r"if\(\(InpEnableConfluence\|\|InpEnableAllModules\) && \(InpCFShowOnDashboard\|\|InpEnableAllModules\)\)", TEXT)
 check(tt is not None, "D8 the tooltip block is gated by BOTH confluence switches")
 tt_seg = TEXT[tt.start():tt.start() + 3000] if tt else ""

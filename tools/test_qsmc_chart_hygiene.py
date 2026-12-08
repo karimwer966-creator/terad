@@ -123,24 +123,30 @@ for name, header in (("MVP_Rect", "void MVP_Rect(const string name, const dateti
           "A9 %s asks the display policy before it creates an object" % name)
 includes = re.findall(r"^#include <QSMC/QSMC_(\w+)\.mqh>", TEXT, re.M)
 check(includes == ["Root", "LiquidityValue", "UnifiedDecision", "IncidentSafety", "SignalRegistry", "ChartLayers",
-                   "InstanceIdentity", "InputFingerprint"],
-      "A10 the two hygiene modules are tail includes, before the identity / fingerprint pair", str(includes))
-check(CODE.count("ObjectCreate(") == 16, "A11 still exactly 16 ObjectCreate call sites (no new object family)",
+                   "ZoneIntel", "InstanceIdentity", "InputFingerprint"],
+      "A10 the hygiene modules (layers, zone intelligence) are tail includes, before the identity / fingerprint pair",
+      str(includes))
+check(CODE.count("ObjectCreate(") == 17,
+      "A11 exactly 17 ObjectCreate call sites: 16 shipped + 1 for the ranked ZONE INTELLIGENCE bands (one family, one site)",
       "got %d" % CODE.count("ObjectCreate("))
 check(RAW.count("\n") > 0 and RAW.count("\n") == RAW.count("\r\n"),
       "A12 the host preserves pure CRLF (line count is not a behavior contract)",
       "LF %d CRLF %d" % (RAW.count("\n"), RAW.count("\r\n")))
 check(io.open(MIRROR, encoding="utf-8", newline="").read() == RAW, "A13 MQL5/Indicators/nadir2.mq5 is byte-identical to the root copy")
-check('#define QSMC_VERSION_TEXT "v6.6.25"' in TEXT and '#property version   "6.625"' in TEXT, "A14 the build is v6.6.25")
+check('#define QSMC_VERSION_TEXT "v6.6.26"' in TEXT and '#property version   "6.626"' in TEXT, "A14 the build is v6.6.26")
 # 545 = the inputs nadir2.mq5 declared before v6.6.22 (534) + the four AUDIT-A2 playbook inputs (unreleased branch work)
 #       + the seven v6.6.25 missed-trade switches (all default OFF).
 NEW_INPUTS = ["InpChartProfile", "InpLayerPrimary", "InpLayerSecondary", "InpLayerVolumeProfile", "InpLayerVolumeDetail",
-              "InpLayerOptional", "InpPrimaryMarkHistory", "InpSignalEpisodeGapBars"]
+              "InpLayerOptional", "InpPrimaryMarkHistory", "InpSignalEpisodeGapBars",
+              # v6.6.26 zone intelligence thresholds: declared next to the layer
+              # policy they belong to, not in the host's own 547
+              "InpZoneIntelTopShown", "InpZoneIntelMinStrength", "InpZoneIntelMaxTouches", "InpZoneIntelMinRoomATR"]
 own_inputs = re.findall(r"^input\s+(?!group)[^;=]*?\b(Inp\w+)\s*=", TEXT, re.M)
 layer_inputs = re.findall(r"^input\s+(?!group)[^;=]*?\b(Inp\w+)\s*=", SN.read_source(os.path.join(SN.INCLUDE_ROOT, "QSMC", "QSMC_ChartLayers.mqh")), re.M)
-check(len(own_inputs) == 545 and not [n for n in NEW_INPUTS if n in own_inputs] and layer_inputs == NEW_INPUTS,
-      "A15 nadir2.mq5 declares exactly 545 inputs (534 + 4 AUDIT-A2 + 7 v6.6.25 switches); the eight chart-layer ones are declared in QSMC_ChartLayers.mqh "
-      "(a tail include, so they come last in the dialog)", "own %d, layer file %s" % (len(own_inputs), layer_inputs))
+check(len(own_inputs) == 547 and not [n for n in NEW_INPUTS if n in own_inputs] and layer_inputs == NEW_INPUTS,
+      "A15 nadir2.mq5 declares exactly 547 own inputs (534 + 4 AUDIT-A2 + 7 v6.6.25 + 2 v6.6.26 switches); the twelve chart-layer ones "
+      "are declared in QSMC_ChartLayers.mqh (a tail include, so they come last in the dialog)",
+      "own %d, layer file %s" % (len(own_inputs), layer_inputs))
 check('string base="PD_";' in TEXT and len(re.findall(r"PFX\+base\+", TEXT)) == 8,
       "A16 the only names built as PFX+<variable> are the premium/discount family (base = \"PD_\")",
       "got %d" % len(re.findall(r"PFX\+base\+", TEXT)))

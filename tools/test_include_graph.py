@@ -126,7 +126,7 @@ def main() -> int:
     case(rc == 0, "T9 the live tree must pass all include-graph checks")
     case(len(g.PASSES) == 7, "T9 expected 7 passing checks, got %d" % len(g.PASSES))
     text = "\n".join(g.PASSES)
-    for token in ("34 header(s)", "54 edge(s)", "well-formed"):
+    for token in ("35 header(s)", "54 edge(s)", "well-formed"):
         case(token in text, "T9 %r missing from the gate's own report" % token)
 
     # ---- T10: a header calling a function only one host defines ------------

@@ -1,5 +1,108 @@
 # Changelog
 
+## v6.6.26 — ZONE INTELLIGENCE and the one-card dashboard (2026-12-08)
+
+**Branch:** `arena/1d748d13-terad` (base `acd0fbd`, v6.6.25).<br>
+**Why:** two asks from the operator, both about what the chart *shows*: the
+dashboard was **two panels** printed over each other, and zones that had been
+invalidated long ago **never left the chart**. This release answers both, and
+adds the strongest-area ranking the operator asked for.
+
+**Display / analysis only.** Nothing here opens, gates, sizes or closes a trade.
+No buffer, plot, alert count or execution authority changed: `indicator_buffers`
+is still 27, `indicator_plots` still 7, and the section calls no trade, alert or
+push API (`tools/test_zone_intel.py` asserts both).
+
+### 1. One card, not two
+
+`DrawGroupedSMCDashboard()` is **deleted**. Its rows are appended to the one and
+only card, inside `DrawQuantumDashboard()`, under the same paint and
+`InpShowAIDashboard` gates. The duplicate came from the second surface's
+`if(y+height>chart_h-6) y=8;` fallback, which redrew it on top of the first.
+
+- The card array is `SCN_DASH_MAX_ROWS`, and the operator's row budget is
+  applied **last**, after status, grouped and zone rows are all assembled. What
+  the budget hides is named once (`... +N more (hover)`) and its full text is in
+  the tooltip.
+- **No row is ever dropped for width.** The card is measured from its widest row
+  and clamped to the room left of the newest candles
+  (`room_w = min(chart_w-16, InpDashboardMaxWidthPx)`); the old 430 px / 40 %
+  cap and the row-deleting width loop are gone. A number can no longer be cut
+  mid-string.
+- The retired `CORE_DASH_GRP_*` object family is swept at init, so a chart that
+  upgrades in place cannot keep a stale second panel.
+
+### 2. ZONE INTELLIGENCE — ranked reversal areas, dead ones deleted
+
+New module `MQL5/Include/QSMC/QSMC_ZoneIntel.mqh` (pure: no terminal call, no
+object, no order, no global — its own self-test executes on a host compiler).
+Once per closed bar it harvests the areas the indicator already tracks (ZRE
+registry, order blocks, FVGs, the liquidity ledger, the volume profile),
+decomposes the ZRE `sources` string into independent kinds, evaluates each area,
+**retires the dead ones by rule** and ranks the survivors.
+
+- **Session weights (owner decision):** LDN/NY overlap 100 > London 96 > New
+  York 92 > Asia 45 > off-session 30.
+- **Score 0-100:** base 30 + confluence 20 (independent kinds) + session 20 +
+  HTF alignment ±12 + freshness 10 + reach 8.
+- **Death rules, in a fixed order:** invalid → malformed band → no ATR → no role
+  → consumed (swept/mitigated) → closed break → exhausted → aged → weak → no
+  room. Each sets `dead=true` **and** a reason string.
+- **A dead area's box is deleted in the same pass** and leaves the ranking. Not
+  hidden, not faded, not kept: the purge walks every `ZNI_A_` object and removes
+  whatever the current ranking does not own.
+- **Merging:** areas overlapping by ≥ 70 % of the *smaller* band on the same
+  side are merged (kinds/sessions/strength unioned) instead of drawn twice —
+  fewer, stronger boxes.
+
+### New inputs
+
+`nadir2.mq5` (547 own inputs):
+
+| Input | Default | Effect |
+|---|---|---|
+| `InpShowZoneIntel` | `true` | rank the strongest reversal areas and delete the dead ones (display only) |
+| `InpShowGroupedRows` | `true` | append the grouped SMC rows to the same card |
+
+`MQL5/Include/QSMC/QSMC_ChartLayers.mqh` (next to the layer policy they belong
+to; the file is a tail include):
+
+| Input | Default | Effect |
+|---|---|---|
+| `InpZoneIntelTopShown` | `2` | areas ranked and drawn, clamped to 1-3 |
+| `InpZoneIntelMinStrength` | `35` | below this structural strength an area is retired |
+| `InpZoneIntelMaxTouches` | `6` | a further closed-bar touch is exhaustion, not strength |
+| `InpZoneIntelMinRoomATR` | `1.0` | an opposing barrier closer than this retires the area |
+
+### Other changes
+
+- Version triple v6.6.25 → **v6.6.26** / `"6.626"` across every shipped program,
+  the `[QSMC_ARB]` banner and the ArbiterTest harness (one-version rule).
+- `QSMC_ChartLayers.mqh`: `ZNI_A_` classified as `SECONDARY` (a ranked area is a
+  level, not a dashboard row); self-test check **QCL-17** added.
+- Include graph 34 → **35 headers** (edges unchanged at 54; the new header
+  includes nothing). Input fingerprint 611 → **617** entries.
+- `ObjectCreate(` sites 16 → **17** (one, for the ranked bands). `ChartRedraw()`
+  unchanged at 3.
+- Release gate `G2` now lists `QSMC_ZoneIntel.mqh` and `QSMC_OpportunityFunnel.mqh`
+  in the documented layout (the latter was already shipped but unlisted).
+- Dead code removed while wiring: `ZNI_RoomToOpposing()` (an unwired stub),
+  `ZNI_RoomToOpposing`'s host wrapper and `GroupedDashMarketDirection()` (the
+  second panel's direction helper, unused once the panel was merged). G3 is
+  clean.
+- `docs/INPUTS_REFERENCE.md` regenerated (941 inputs across 16 files);
+  `presets/nadir2_PRODUCTION_XAUUSD.set` regenerated with the two new switches.
+
+### Verification
+
+`tools/test_zone_intel.py` (new, in the curated gate) compiles and **executes**
+the engine's 33 self-test checks on a host C++17 compiler, lints it against the
+MQL5 dialect rules, then audits the host wiring (order of harvest → rank → erase
+→ draw → purge, the deletion predicate, and the absence of any trade/alert API).
+Full offline gate: **75/75 PASS**. Not MetaEditor: F7 and a chart review on a
+demo account are still the operator's step.
+
+
 ## v6.6.25 — missed-trade fixes (2026-11-27)
 
 **Branch:** `arena/b7726771-terad` (Arena fixes the branch name; the requested

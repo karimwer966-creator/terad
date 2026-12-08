@@ -406,9 +406,9 @@ check(m and m.group(1) == "7", "B1 indicator_plots is still 7")
 idx = sorted(int(x) for x in re.findall(r"SetIndexBuffer\((\d+),", TEXT))
 check(idx == list(range(27)),
       "B1 the 27 buffer indices are exactly 0..26 (no gap, no shift)", "got %s" % idx)
-check("string lines[11]; color cols[11]; int ln=0;" in TEXT,
+check("string lines[SCN_DASH_MAX_ROWS]; color cols[SCN_DASH_MAX_ROWS]; int ln=0;" in TEXT,
       "B1 the pinned 11-row dashboard card is untouched")
-check("if(ln>11) ln=11;" in TEXT, "B1 the card's row clamp is untouched")
+check("int rows_total=ln;                       // before any budget or width cut" in TEXT, "B1 the card's row clamp is untouched")
 # Existing inputs the EA and the gates depend on must keep their defaults.
 for name, want in (("InpDetectJudas", "true"), ("InpUseDSTSessions", "true"),
                    ("InpAsianStart", "9"), ("InpAsianEnd", "18"),

@@ -21,24 +21,28 @@ checks = {
         "InpDeclutterMode           = true",
         "InpDisplayMode    = QSMC_MODE_FULL",
     )),
+    # v6.6.26 ONE CARD: the status rows, the grouped SMC rows and the ranked
+    # ZONE INTELLIGENCE rows are one array with one bounded budget, applied at
+    # the END so a module cannot push a Core row off the card by being early.
     "the decision card has a bounded row budget": all(token in text for token in (
-        "string lines[11]; color cols[11]; int ln=0;",
-        "if(ln>11) ln=11;",
-        "for(int i=ln;i<11;i++)",
-        "int max_rows=(int)MathMax(3,MathMin(10,InpDashboardMaxRows));",
-        "int rows_total=ln;",
-        'lines[ln]="... +"+IntegerToString(hidden_rows)+" more (hover)";',
-        "hidden_rows=rows_total-ln;",
+        "string lines[SCN_DASH_MAX_ROWS]; color cols[SCN_DASH_MAX_ROWS]; int ln=0;",
+        "int rows_total=ln;                       // before any budget or width cut",
+        "int max_rows=(int)MathMax(3,MathMin(SCN_DASH_MAX_ROWS-1,InpDashboardMaxRows));",
+        'lines[ln]="... +"+IntegerToString(rows_total-ln)+" more (hover)";',
+        "for(int i=ln;i<SCN_DASH_MAX_ROWS;i++)",
     )),
+    # v6.6.26 NO TRUNCATION. The card used to be capped at 430 px / 40% of the
+    # chart and then DELETED the rows that did not fit - which is how a wide row
+    # lost its right-hand half mid-number. The drawable room is now measured, no
+    # row is dropped for width, and the card is as wide as its own widest row.
     "the compact card is capped in pixels and in chart share": (
         all(token in text for token in (
-            "int cap_px=(InpDashboardMaxWidthPx>0?InpDashboardMaxWidthPx:430);",
-            "int cap_pct=(int)(chart_w*2/5);",
-            "safe_w=(int)MathMax(210,MathMin(safe_w,chart_w-16));",
-        )) and (
-            "MathMin(safe_w,MathMin(cap_px,cap_pct))" in text or
-            "MathMin(SafeLeftPanelWidth(),MathMin(cap_px,cap_pct))" in text
-        )
+            "int room_w=(int)MathMax(160,MathMin(chart_w-16,InpDashboardMaxWidthPx));",
+            "int width=(int)MathMin(room_w,text_w+2*pad+8);",
+            "width=(int)MathMax(200,MathMin(width,chart_w-16));",
+        )) and
+        "Drop optional lines that cannot fit as whole strings" not in text and
+        "for(int i=1;i<ln;)\n" not in text
     ),
     "wide mode is capped too, so it never spans a whole monitor": all(token in text for token in (
         "MathMin(chart_w-16,900)",
@@ -119,18 +123,24 @@ checks = {
 # Grouped display-only explainability panel addendum. It is deliberately pinned
 # on the same source file as the compact card: one chart, one set of facts, no
 # second decision path. These are transcription/display contracts, not F7.
+# v6.6.26: there is no second panel any more. The grouped card is not drawn by
+# its own function at all; its rows are appended to the ONE card, from inside
+# DrawQuantumDashboard(), under the same paint/display gate as every other row.
 grouped_def = re.search(r"void DrawGroupedSMCDashboard\([^)]*\)\s*\{", text)
-grouped_head = text[grouped_def.start():grouped_def.start() + 320] if grouped_def else ""
+grouped_head = ""
+one_card = re.search(r"void DrawQuantumDashboard\(const int total,const double &c\[\]\)\s*\{", text)
+one_card_head = text[one_card.start():one_card.start() + 400] if one_card else ""
 headings = ("MARKET CONTEXT", "LIQUIDITY ANALYSIS", "MARKET STRUCTURE",
             "ZONE ANALYSIS", "SIGNAL ENGINE", "BUY", "SELL", "WATCH")
 checks["grouped panel is drawn from the existing dashboard path"] = (
-    grouped_def is not None and
-    text.count("DrawGroupedSMCDashboard(total,c);") == 1 and
-    "if(!QSMC_PaintAllowed()) return;" in grouped_head and
-    "if(!InpShowAIDashboard) return;" in grouped_head
+    grouped_def is None and
+    text.count("DrawGroupedSMCDashboard(total,c);") == 0 and
+    "if(!QSMC_PaintAllowed()) return;" in text[one_card.start():one_card.start() + 600] and
+    "if(!InpShowAIDashboard)" in text[one_card.start():one_card.start() + 600] and
+    "ZNI_Update(total,c);" in text
 )
 checks["grouped panel renders every requested heading"] = all(
-    'ScenarioDashAdd(lines,cols,ln,cap,"%s",clrDodgerBlue);' % h in text
+    'ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"%s",clrDodgerBlue);' % h in text
     for h in headings
 )
 checks["grouped panel has a graceful DATA_WAITING state"] = (
@@ -148,20 +158,30 @@ checks["grouped panel states it is display only, not an entry"] = (
     "CANDIDATE (NOT ENTRY)" in text and
     "no candidate" in text
 )
+# v6.6.26: there is no GRP_BG / GRP_ROW object any more. The card's own objects
+# (CORE_DASH_BG, CORE_DASH_ROW_n) are the only card surface, they live under the
+# classified CORE_DASH_ primary family, and the retired family is swept.
 checks["grouped objects stay in the classified CORE_DASH_ primary family"] = (
-    'PFX+"CORE_DASH_GRP_BG"' in text and
-    'PFX+"CORE_DASH_GRP_ROW_"' in text and
-    'ObjectsDeleteAll(0,PFX+"CORE_DASH_");' in text
+    'PFX+"CORE_DASH_BG"' in text and
+    'PFX+"CORE_DASH_ROW_"' in text and
+    # the only surviving mention is the one-line sweep of the retired family
+    text.count('PFX+"CORE_DASH_GRP_') == 1 and
+    'ObjectsDeleteAll(0,PFX+"CORE_DASH_");' in text and
+    'ObjectsDeleteAll(0,PFX+"CORE_DASH_GRP_");' in text
 )
 checks["grouped panel keeps full rows in the hover tooltip"] = (
-    '"... +"+IntegerToString(hidden_rows)+" more (hover)"' in text and
+    '"... +"+IntegerToString(rows_total-ln)+" more (hover)"' in text and
     "for(int i=0;i<rows_total;i++) tooltip+=" in text and
     "OBJPROP_TOOLTIP" in text
 )
+# v6.6.26 counts: +2 host switches (InpShowZoneIntel, InpShowGroupedRows; the
+# four zone thresholds live in QSMC_ChartLayers.mqh), +1 include
+# (QSMC_ZoneIntel.mqh), +1 object site (the ranked area bands). ChartRedraw is
+# unchanged: the new section draws inside the existing redraw pass.
 checks["grouped panel adds no input, header, object-create or redraw site"] = (
-    sum(1 for line in text.splitlines() if line.startswith("input ")) == 612 and   # 604 + v6.6.25 group banner + 7 switches
-    text.count("#include") == 8 and
-    text.count("ObjectCreate(") == 16 and
+    sum(1 for line in text.splitlines() if line.startswith("input ")) == 614 and
+    text.count("#include") == 9 and
+    text.count("ObjectCreate(") == 17 and
     text.count("ChartRedraw(") == 3
 )
 checks["grouped panel adds no trade API"] = all(
@@ -173,7 +193,8 @@ checks["both nadir2.mq5 copies remain byte-identical pure CRLF"] = (
     raw.count(b"\r") == raw.count(b"\r\n")
 )
 checks["dashboard clarity doc documents the grouped panel and DATA_WAITING"] = (
-    "Grouped SMC explainability panel" in doc and
+    "One card: grouped SMC rows + ZONE INTELLIGENCE" in doc and
+    "ZONE INTELLIGENCE" in doc and
     "DATA_WAITING" in doc and
     "MARKET CONTEXT" in doc and
     "4806" in doc and

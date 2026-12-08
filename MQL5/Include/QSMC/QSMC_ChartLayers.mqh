@@ -58,6 +58,13 @@ input bool             InpLayerVolumeDetail    = false; // Volume Profile detail
 input bool             InpLayerOptional        = false; // Optional: previews, history, pivots, sessions, scenarios, research
 input int              InpPrimaryMarkHistory   = 2;     // Previous primary-signal marks kept besides the current one (0-15)
 input int              InpSignalEpisodeGapBars = 3;     // Closed bars without re-publication before the same zone is a NEW signal
+// v6.6.26 (ZONE INTELLIGENCE). The ranking writes these into the decision card,
+// so defaults are what a new chart gets. Per-area erasure is NOT an input: a
+// dead area is removed by rule (see QSMC_ZoneIntel.mqh), never by preference.
+input int              InpZoneIntelTopShown    = 2;      // Ranked reversal areas drawn and printed (1-3)
+input int              InpZoneIntelMinStrength = 35;     // Structural strength below which an area is retired
+input int              InpZoneIntelMaxTouches  = 6;      // A 7th closed-bar touch = exhaustion, retire the area
+input double           InpZoneIntelMinRoomATR  = 1.0;    // Opposing barrier closer than this = retire the area
 
 bool QCL_ProfileActive()
 {
@@ -107,6 +114,7 @@ ENUM_QCL_LAYER QCL_LayerOfTail(const string tail)
    if(QCL_Starts(tail,"STRUCT_") || QCL_Starts(tail,"STR_") || QCL_Starts(tail,"OB_") ||
       QCL_Starts(tail,"BRK_") || QCL_Starts(tail,"FVG") || QCL_Starts(tail,"LIQ_") ||
       QCL_Starts(tail,"ZONE_") || QCL_Starts(tail,"ZN_") || QCL_Starts(tail,"SR_") ||
+      QCL_Starts(tail,"ZNI_") ||
       tail=="PDH" || tail=="PDL")
       return QCL_LAYER_SECONDARY;
    //--- optional: previews, history, session furniture, scenarios, research
@@ -201,6 +209,7 @@ bool QCL_SelfTest(string &where)
    else if(QCL_LayerOfTail("PD_PREM_LINE")!=QCL_LAYER_OPTIONAL) where="QCL-8 premium/discount";
    else if(QCL_LayerOfTail("PDH")!=QCL_LAYER_SECONDARY) where="QCL-9 PDH is liquidity";
    else if(QCL_LayerOfTail("DH_BANNER")!=QCL_LAYER_SYSTEM) where="QCL-10 data health";
+   else if(QCL_LayerOfTail("ZNI_A_1229782913_1")!=QCL_LAYER_SECONDARY) where="QCL-17 a ranked reversal area is a level";
    else if(QCL_LayerOfTail("SOMETHING_NEW")!=QCL_LAYER_UNKNOWN) where="QCL-11 unknown stays unknown";
    else if(QCL_LayerOf("USER_LINE","QSMC_")!=QCL_LAYER_UNKNOWN) where="QCL-12 a foreign name has no layer";
    else if(!QCL_LayerVisible(QCL_LAYER_SYSTEM,false,false,false,false,false)) where="QCL-13 system is never hidden";

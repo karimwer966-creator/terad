@@ -154,7 +154,7 @@
 //|    reason, order, position, magic, comment, retcode. Log-only.    |
 //+------------------------------------------------------------------+
 #property copyright "KLJ / QSMC"
-#property version   "6.625"
+#property version   "6.626"
 #property description "Companion execution EA for QSMC. Default: DEMO armed, REAL disarmed."
 #property strict
 // iCustom uses a name input, so the tester cannot infer this dependency.
@@ -5061,7 +5061,7 @@ int OnInit()
    double eff_daily=EffectiveDailyPercent();
    double eff_dd=EffectiveDDPct();
 
-   Print("[QSMC_AT] QSMC v6.625 execution companion ON | ",_Symbol," ",EnumToString((ENUM_TIMEFRAMES)_Period),
+   Print("[QSMC_AT] QSMC v6.626 execution companion ON | ",_Symbol," ",EnumToString((ENUM_TIMEFRAMES)_Period),
          " | magic ",IntegerToString(InpMagic),
          " | mode ",(InpLotMode==QSMC_LOT_FIXED ? "FIXED" : "RISK%"),
          " risk ",(InpLotMode==QSMC_LOT_FIXED

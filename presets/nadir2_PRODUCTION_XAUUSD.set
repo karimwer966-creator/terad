@@ -224,6 +224,8 @@ InpBattleAnnotationLookback=80
 InpPDTransparency=97
 ; InpShowAIDashboard: main dashboard
 InpShowAIDashboard=true
+InpShowZoneIntel=true
+InpShowGroupedRows=true
 InpDashboardFullWidth=false
 InpDashboardMaxRows=6
 InpDashboardMaxWidthPx=430
