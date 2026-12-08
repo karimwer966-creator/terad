@@ -74,6 +74,16 @@ to; the file is a tail include):
 | `InpZoneIntelMaxTouches` | `6` | a further closed-bar touch is exhaustion, not strength |
 | `InpZoneIntelMinRoomATR` | `1.0` | an opposing barrier closer than this retires the area |
 
+### Carried note — AUD-08 (replay diagnostics, unchanged)
+
+`nadir2.mq5` still carries the AUD-08 comment and the two write-only replay
+flags (`g_replay_equivalence_ok`, `g_replay_audit_status`). They are **recorded
+here, not changed**: the audit (docs/QSMC_AUDIT_2026-11-25.md AUD-08) found them
+dead state with no displayed verdict, and deleting them would alter executable
+text without a demonstrated correctness benefit. Nothing reads them, so the
+release note says so instead of leaving an operator to find the comment and
+wonder.
+
 ### Other changes
 
 - Version triple v6.6.25 → **v6.6.26** / `"6.626"` across every shipped program,
