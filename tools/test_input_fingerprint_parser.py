@@ -39,7 +39,7 @@ print('PASS comma declarations, all eight End inputs, literals, nesting, comment
 import re
 import tempfile
 entries=[entry for path in m.paths for entry in m.parse_inputs((r/path).read_text())]
-assert len(entries)==617   # 616 + the four v6.6.26 zone-intelligence thresholds (QSMC_ChartLayers.mqh)
+assert len(entries)==617   # 616 + the four v6.6.26 zone-intelligence thresholds (QSMC_ZoneIntel.mqh)
 identifiers=set()
 for kind,name,default in entries:
     if kind!='string':

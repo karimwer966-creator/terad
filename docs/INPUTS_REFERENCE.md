@@ -33,13 +33,14 @@ would only invite the two to disagree.
 | [`MQL5/Scripts/QSMC_ResetGuards.mq5`](#mql5-scripts-qsmc-resetguards-mq5) | program | 4 | 0 |
 | [`MQL5/Scripts/QSMC_BufferDump.mq5`](#mql5-scripts-qsmc-bufferdump-mq5) | program | 3 | 0 |
 | [`MQL5/Scripts/QSMC_ArbiterTest.mq5`](#mql5-scripts-qsmc-arbitertest-mq5) | program | 2 | 0 |
-| [`MQL5/Include/QSMC/QSMC_ChartLayers.mqh`](#mql5-include-qsmc-qsmc-chartlayers-mqh) | header | 12 | 0 |
+| [`MQL5/Include/QSMC/QSMC_ChartLayers.mqh`](#mql5-include-qsmc-qsmc-chartlayers-mqh) | header | 8 | 0 |
 | [`MQL5/Include/QSMC/QSMC_IncidentSafety.mqh`](#mql5-include-qsmc-qsmc-incidentsafety-mqh) | header | 4 | 2 |
 | [`MQL5/Include/QSMC/QSMC_LiquidityValue.mqh`](#mql5-include-qsmc-qsmc-liquidityvalue-mqh) | header | 2 | 0 |
 | [`MQL5/Include/QSMC/QSMC_Preset.mqh`](#mql5-include-qsmc-qsmc-preset-mqh) | header | 41 | 1 |
 | [`MQL5/Include/QSMC/QSMC_UnifiedDecision.mqh`](#mql5-include-qsmc-qsmc-unifieddecision-mqh) | header | 3 | 0 |
+| [`MQL5/Include/QSMC/QSMC_ZoneIntel.mqh`](#mql5-include-qsmc-qsmc-zoneintel-mqh) | header | 4 | 0 |
 
-**Total: 941 inputs across 16 files, 143 of them undocumented in source.**
+**Total: 941 inputs across 17 files, 143 of them undocumented in source.**
 
 ---
 
@@ -1087,7 +1088,7 @@ would only invite the two to disagree.
 
 ## MQL5/Include/QSMC/QSMC_ChartLayers.mqh
 
-*header · 12 inputs · 0 undocumented in source*
+*header · 8 inputs · 0 undocumented in source*
 
 | Input | Type | Default | Group | Meaning |
 |---|---|---|---|---|
@@ -1100,10 +1101,6 @@ would only invite the two to disagree.
 | `InpLayerOptional` | `bool` | `false` | | Optional: previews, history, pivots, sessions, scenarios, research |
 | `InpPrimaryMarkHistory` | `int` | `2` | | Previous primary-signal marks kept besides the current one (0-15) |
 | `InpSignalEpisodeGapBars` | `int` | `3` | | Closed bars without re-publication before the same zone is a NEW signal |
-| `InpZoneIntelTopShown` | `int` | `2` | | Ranked reversal areas drawn and printed (1-3) |
-| `InpZoneIntelMinStrength` | `int` | `35` | | Structural strength below which an area is retired |
-| `InpZoneIntelMaxTouches` | `int` | `6` | | A 7th closed-bar touch = exhaustion, retire the area |
-| `InpZoneIntelMinRoomATR` | `double` | `1.0` | | Opposing barrier closer than this = retire the area |
 
 ## MQL5/Include/QSMC/QSMC_IncidentSafety.mqh
 
@@ -1186,6 +1183,18 @@ would only invite the two to disagree.
 | `InpUnifiedDecision` | `bool` | `false` | | explicit opt-in; advisory layers never authorize |
 | `InpUnifiedMergeATR` | `double` | `0.15` | | same-side zone/path consolidation tolerance |
 | `InpMessageCooldownBars` | `int` | `10` | | 0 disables diagnostic dedup; 1..1000 bars |
+
+## MQL5/Include/QSMC/QSMC_ZoneIntel.mqh
+
+*header · 4 inputs · 0 undocumented in source*
+
+| Input | Type | Default | Group | Meaning |
+|---|---|---|---|---|
+| **====== v6.6.27 ZONE INTELLIGENCE (display only, never gates a trade) ======** | | | | |
+| `InpZoneIntelTopShown` | `int` | `2` | | Ranked reversal areas drawn and printed (1-3) |
+| `InpZoneIntelMinStrength` | `int` | `35` | | Structural strength below which an area is retired |
+| `InpZoneIntelMaxTouches` | `int` | `6` | | A 7th closed-bar touch = exhaustion, retire the area |
+| `InpZoneIntelMinRoomATR` | `double` | `1.0` | | Opposing barrier closer than this = retire the area |
 
 
 ---

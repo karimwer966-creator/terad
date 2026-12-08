@@ -23,7 +23,7 @@ MQL5/Include/QSMC/*.mqh             35 headers, aggregated by QSMC_Root.mqh
 MQL5/Indicators/QSMC_ScannerProbe.mq5, QSMC_SmcVpEngine.mq5
 MQL5/Scripts/QSMC_ArbiterTest.mq5, QSMC_ResetGuards.mq5
 presets/*.set                       10 files, each bound to its source (see below)
-tools/                              88 test suites, 120 Python files in total
+tools/                              89 test suites, 121 Python files in total
                                     (gates, generators, simulators, fixtures)
 docs/                               120 documents + docs/INDEX.md + docs/history/
 ```

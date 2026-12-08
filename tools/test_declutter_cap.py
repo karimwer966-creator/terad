@@ -456,9 +456,9 @@ for phrase in ("## 11.7 AUDIT-D1", "InpMaxChartObjects", "QSMC_DeclutterExcess",
                "tools/test_declutter_cap.py", "CI step 36", "583",
                "one object over the cap", "never pruned"):
     check(phrase in DOCX, "K the doc states %r" % phrase)
-check("L7672" in DOCX, "K the doc cites SmartObjectCleanup's definition line (L7672)")
-check("L7541" in DOCX, "K the doc cites the excess core's line (L7541)")
-check("L7681" in DOCX, "K the doc cites the cap value's line (L7681)")
+check("L7677" in DOCX, "K the doc cites SmartObjectCleanup's definition line (L7677)")
+check("L7546" in DOCX, "K the doc cites the excess core's line (L7546)")
+check("L7686" in DOCX, "K the doc cites the cap value's line (L7686)")
 check("L1285" in DOCX, "K the doc cites the cap input's line (L1285)")
 check(re.search(r"run: python3 tools/test_declutter_cap\.py", WFX),
       "K CI runs tools/test_declutter_cap.py")
