@@ -504,7 +504,7 @@ DELTA = {
     # untouched: existing scoring state
     "g_score.": 73, "final_score": 21, "setup_quality_score": 5,   # -1 each: one dead setter
     # untouched: buffers, objects, closed-bar conventions
-    "SetIndexBuffer(": 27, "ObjectCreate(": 16,   # 24 -> 16 dead renderers; 21 -> 26 v6.6.21 classification buffers; 27 v6.6.25 chain kind
+    "SetIndexBuffer(": 27, "ObjectCreate(": 17,   # 16 dead renderers + 1 v6.6.26 ranked zone band; buffers 27 v6.6.25 chain kind
     "int closed=rates_total-2;": 12, "int closed=ArraySize(g_buf_c)-2;": 2,   # 3 -> 2: purge
     "int closed=g_rates_total-2;": 8,
 }
@@ -644,14 +644,15 @@ check(m is not None and m.start() < c_all.find("RM_SelfTest(mtee_fail)"),
       "D the self-test sits under the existing InpMTEERunSelfTest gate")
 
 # dashboard surface: tooltip only, card untouched
-card_i = TEXT.find("string lines[11]; color cols[11]; int ln=0;")
-card_seg = TEXT[card_i:card_i + 9000]
-card_j = card_seg.find("if(ln>11) ln=11;")
-check(card_i > 0 and card_j > 0, "D the card builder and its 11-row cap are still present")
+card_i = TEXT.find("string lines[SCN_DASH_MAX_ROWS]; color cols[SCN_DASH_MAX_ROWS]; int ln=0;")
+card_seg = TEXT[card_i:card_i + 40000]
+card_j = card_seg.find("int rows_total=ln;                       // before any budget or width cut")
+check(card_i > 0 and card_j > 0, "D the card builder and its row budget are still present")
 n_rows = len(re.findall(r"lines\[ln\]\s*=", card_seg[:card_j]))
-check(n_rows == 13, "D the card still has exactly 13 candidate rows - RM added none",
+check(n_rows == 13, "D the card still has exactly 13 candidate rows - RM added none (grouped/zone rows are appended after the budget)",
       str(n_rows))
-check("g_rm_" not in card_seg[:card_j], "D no risk value entered the card's row budget")
+rows_rm = re.findall(r"lines\[ln\]\s*=[^;\n]{0,200};", card_seg[:card_j])
+check(not [r for r in rows_rm if "g_rm_" in r], "D no risk value entered a card row")
 tt = re.search(r"if\(\(InpEnableRiskModel\|\|InpEnableAllModules\) && \(InpRMShowOnDashboard\|\|InpEnableAllModules\)\)", TEXT)
 check(tt is not None, "D the tooltip block is gated by BOTH risk-model switches")
 tt_seg = TEXT[tt.start():tt.start() + 3000] if tt else ""

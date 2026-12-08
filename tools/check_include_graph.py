@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Include-graph gate: the 34 headers are a DAG, and the context-coupled ones are frozen.
+"""Include-graph gate: the 35 headers are a DAG, and the context-coupled ones are frozen.
 
 WHY THIS EXISTS
 ---------------

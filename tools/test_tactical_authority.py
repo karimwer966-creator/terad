@@ -961,7 +961,7 @@ check(TEXT.count("#include <QSMC/QSMC_Root.mqh>") == 1,
 #   * BLOCKED / STALE stop everything: the direction is cleared, nothing is drawn
 #     and the arbiter is never fed (B2, B3).
 #   * CONTEXT is deliberately still fed, because the arbiter refuses a hint with no
-#     location on its own - the code says so at L30339-L30346, and C1/C2 below pin
+#     location on its own - the code says so at L30341-L30348, and C1/C2 below pin
 #     that the include really does.
 #   * The resolver's tactical leg is the ONE reader that cannot tell OK from
 #     CONTEXT. That is an open decision for the operator, not a defect, and C5 pins
@@ -1038,18 +1038,18 @@ check("the tactical hint is only allowed to agree with it" in INCH,
       "C2 the hint may agree with the zone's direction but can never set it")
 check("the arbitration layer already refuses to trade on it" in TEXT,
       "C2 and nadir2.mq5 documents that the arbitration layer already refuses such a "
-      "hint (L30341)")
+      "hint (L30343)")
 check("The fact is STILL handed to" in TEXT
       and "so its own explained refusal is unchanged" in TEXT,
-      "C2 and documents the hand-over as deliberate (L30343-L30344), so it cannot be "
+      "C2 and documents the hand-over as deliberate (L30345-L30346), so it cannot be "
       "read as an oversight")
 
 # C3 - a refusal has exactly one writer, so no later pass can un-refuse a bar.
 check(TEXT.count("g_mtf_entry_blocked=true;") == 1,
-      "C3 g_mtf_entry_blocked=true has exactly one writer (L5648, the refusal branch)",
+      "C3 g_mtf_entry_blocked=true has exactly one writer (L5650, the refusal branch)",
       "got %d" % TEXT.count("g_mtf_entry_blocked=true;"))
 check(TEXT.count("g_tac_dir=bull?1:-1;") == 1,
-      "C3 and the resolver's tactical leg has exactly one publisher (L5687)",
+      "C3 and the resolver's tactical leg has exactly one publisher (L5689)",
       "got %d" % TEXT.count("g_tac_dir=bull?1:-1;"))
 check(tline(6167) == "   g_tac_dir=bull?1:-1; g_tac_closed=closed_confirm;",   # 2026-12-03: +1 line (F8-2)
       "C3 that publisher is the line Part B's ordering proof depends on")
@@ -1081,7 +1081,7 @@ check("if(n==0) return false;" in bl,
 # this check exists so that picking the other one is a deliberate, reviewed act.
 res = def_body("int ResolveFinalSignal(const int closed,string &why)")
 check(res != "", "C5 located ResolveFinalSignal's definition")
-check("vote[3]=(g_tac_closed?g_tac_dir:0);" in res, "C5 the tactical leg rejects previews (L5832)")
+check("vote[3]=(g_tac_closed?g_tac_dir:0);" in res, "C5 the tactical leg rejects previews (L5834)")
 check("w[3]=InpResWeightTactical;" in res and 'nm[3]="tactical";' in res,
       "C5 weighted InpResWeightTactical and named tactical")
 for absent in ("g_mtf_entry_authority", "g_mtf_entry_blocked", "TAC_AUTH"):

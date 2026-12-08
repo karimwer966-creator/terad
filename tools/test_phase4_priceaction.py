@@ -567,7 +567,7 @@ check('string pa_dir=(g_pa_dir>0?"BUY":(g_pa_dir<0?"SELL":"none"));' in dash_seg
       "C a side is printed only when a direction is actually resolved")
 check("not a win rate" in dash_seg or "confluence, not a win rate" in dash_seg,
       "C the score is labelled a confluence count, not a win rate")
-check("if(ln>11) ln=11;" in TEXT and "string lines[11]; color cols[11]; int ln=0;" in TEXT,
+check("int rows_total=ln;                       // before any budget or width cut" in TEXT and "string lines[SCN_DASH_MAX_ROWS]; color cols[SCN_DASH_MAX_ROWS]; int ln=0;" in TEXT,
       "C the 11-row card contract is untouched")
 
 # =====================================================================

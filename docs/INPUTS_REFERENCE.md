@@ -22,7 +22,7 @@ would only invite the two to disagree.
 
 | File | Kind | Inputs | Undocumented in source |
 |---|---|---|---|
-| [`nadir2.mq5`](#nadir2-mq5) | program | 553 | 130 |
+| [`nadir2.mq5`](#nadir2-mq5) | program | 555 | 130 |
 | [`MQL5/Experts/QSMC_AutoTrader.mq5`](#mql5-experts-qsmc-autotrader-mq5) | program | 71 | 0 |
 | [`MQL5/Experts/QSMC_ConfirmationEngine.mq5`](#mql5-experts-qsmc-confirmationengine-mq5) | program | 55 | 2 |
 | [`MQL5/Indicators/QSMC_SmcVpEngine.mq5`](#mql5-indicators-qsmc-smcvpengine-mq5) | program | 77 | 0 |
@@ -33,19 +33,19 @@ would only invite the two to disagree.
 | [`MQL5/Scripts/QSMC_ResetGuards.mq5`](#mql5-scripts-qsmc-resetguards-mq5) | program | 4 | 0 |
 | [`MQL5/Scripts/QSMC_BufferDump.mq5`](#mql5-scripts-qsmc-bufferdump-mq5) | program | 3 | 0 |
 | [`MQL5/Scripts/QSMC_ArbiterTest.mq5`](#mql5-scripts-qsmc-arbitertest-mq5) | program | 2 | 0 |
-| [`MQL5/Include/QSMC/QSMC_ChartLayers.mqh`](#mql5-include-qsmc-qsmc-chartlayers-mqh) | header | 8 | 0 |
+| [`MQL5/Include/QSMC/QSMC_ChartLayers.mqh`](#mql5-include-qsmc-qsmc-chartlayers-mqh) | header | 12 | 0 |
 | [`MQL5/Include/QSMC/QSMC_IncidentSafety.mqh`](#mql5-include-qsmc-qsmc-incidentsafety-mqh) | header | 4 | 2 |
 | [`MQL5/Include/QSMC/QSMC_LiquidityValue.mqh`](#mql5-include-qsmc-qsmc-liquidityvalue-mqh) | header | 2 | 0 |
 | [`MQL5/Include/QSMC/QSMC_Preset.mqh`](#mql5-include-qsmc-qsmc-preset-mqh) | header | 41 | 1 |
 | [`MQL5/Include/QSMC/QSMC_UnifiedDecision.mqh`](#mql5-include-qsmc-qsmc-unifieddecision-mqh) | header | 3 | 0 |
 
-**Total: 935 inputs across 16 files, 143 of them undocumented in source.**
+**Total: 941 inputs across 16 files, 143 of them undocumented in source.**
 
 ---
 
 ## nadir2.mq5
 
-*program · 553 inputs · 130 undocumented in source*
+*program · 555 inputs · 130 undocumented in source*
 
 | Input | Type | Default | Group | Meaning |
 |---|---|---|---|---|
@@ -264,6 +264,8 @@ would only invite the two to disagree.
 | `InpPDTransparency` | `int` | `97` | | UNDOCUMENTED IN SOURCE |
 | **====== AI Dashboard ======** | | | | |
 | `InpShowAIDashboard` | `bool` | `true` | | UNDOCUMENTED IN SOURCE |
+| `InpShowZoneIntel` | `bool` | `true` | | v6.6.26: rank the strongest reversal AREAS and delete the dead ones (display only) |
+| `InpShowGroupedRows` | `bool` | `true` | | v6.6.26: append the grouped SMC rows to the SAME card (one card, no clipping) |
 | `InpDashboardFullWidth` | `bool` | `false` | | v6.6.8: OFF = compact card (does not cover the chart); ON = wide strip |
 | `InpDashboardMaxRows` | `int` | `6` | | Rows drawn on the card (3-10); everything else stays in the hover tooltip |
 | `InpDashboardMaxWidthPx` | `int` | `430` | | Pixel width cap for the compact card; the wide mode is capped at 900 |
@@ -1085,7 +1087,7 @@ would only invite the two to disagree.
 
 ## MQL5/Include/QSMC/QSMC_ChartLayers.mqh
 
-*header · 8 inputs · 0 undocumented in source*
+*header · 12 inputs · 0 undocumented in source*
 
 | Input | Type | Default | Group | Meaning |
 |---|---|---|---|---|
@@ -1098,6 +1100,10 @@ would only invite the two to disagree.
 | `InpLayerOptional` | `bool` | `false` | | Optional: previews, history, pivots, sessions, scenarios, research |
 | `InpPrimaryMarkHistory` | `int` | `2` | | Previous primary-signal marks kept besides the current one (0-15) |
 | `InpSignalEpisodeGapBars` | `int` | `3` | | Closed bars without re-publication before the same zone is a NEW signal |
+| `InpZoneIntelTopShown` | `int` | `2` | | Ranked reversal areas drawn and printed (1-3) |
+| `InpZoneIntelMinStrength` | `int` | `35` | | Structural strength below which an area is retired |
+| `InpZoneIntelMaxTouches` | `int` | `6` | | A 7th closed-bar touch = exhaustion, retire the area |
+| `InpZoneIntelMinRoomATR` | `double` | `1.0` | | Opposing barrier closer than this = retire the area |
 
 ## MQL5/Include/QSMC/QSMC_IncidentSafety.mqh
 

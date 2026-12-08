@@ -23,13 +23,13 @@ are ignored by `.gitignore`; they are evidence, not source changes.
 |---|---|---|
 | `nadir2.mq5` and byte-identical `MQL5/Indicators/nadir2.mq5` | QSMC analytical host | 45,584 source lines, 26 indicator buffers, 603 declared inputs, 0 trade API calls. Publishes signal buffers 7..12 / 21..25 and builds the 12-line diagnostic entry review. |
 | `MQL5/Experts/QSMC_AutoTrader.mq5` | QSMC execution companion | Only QSMC production order boundary. Reads the indicator through a private `iCustom` handshake, revalidates account/risk/geometry/session/spread and calls `CTrade::Buy/Sell/PositionClose/PositionModify`. REAL is disarmed by default. |
-| `MQL5/Include/QSMC/*.mqh` | 34 headers | Pure rules, market data, bias, zones, structure, reaction, arbiters, alert manager, renderers, stats, instance identity and input fingerprint. |
+| `MQL5/Include/QSMC/*.mqh` | 35 headers (34 at the audit date; v6.6.26 added `QSMC_ZoneIntel.mqh`) | Pure rules, market data, bias, zones, structure, reaction, arbiters, alert manager, renderers, stats, instance identity and input fingerprint. |
 | `presets/*.set` | 10 presets | Demo/scalper configurations; none arms REAL. |
 | `MQL5/Experts/QuantumAutonomousTradingSystem.mq5` | Separate QATS product | Experimental, separate `CTrade` execution path. Not the QSMC production boundary and not part of the QSMC readiness verdict below. |
 | `MQL5/Experts/KLJ_DataFeeder.mq5`, `MQL5/Indicators/QSMC_ScannerProbe.mq5`, `MQL5/Indicators/QSMC_SmcVpEngine.mq5`, `MQL5/Scripts/QSMC_*.mq5` | Support/diagnostic entry points | Scanner probe, SMC/VP engine, buffer dumps, guard reset and arbiter test script. |
 
 There is no `.mqproj`. `tools/check_include_graph.py --verbose` resolves the
-actual dependency map: **34 headers, 54 edges, all reachable**, 6/6 PASS
+actual dependency map: **35 headers, 54 edges, all reachable** (34 headers at the audit date), 6/6 PASS
 (`out/final/include_graph.log`). The older architecture document's 33-header
 claim is superseded by this local graph.
 
@@ -55,7 +55,7 @@ permissions and trade mode immediately before every order. Hard ceilings are
   `out/production/SUMMARY.txt`).
 - All 72 `tools/test_*.py` scripts: rc=0, no failures
   (`out/baseline/all_tests.txt` and `out/baseline/<test>.log`).
-- `tools/check_include_graph.py --verbose`: 6/6 PASS, 34 headers, 54 edges.
+- `tools/check_include_graph.py --verbose`: 7/7 PASS, 35 headers, 54 edges.
 - 11 remaining gates: all rc=0 (`out/baseline/<check>.log`).
 - Python 3.11.2 and `g++ 12.2.0` available. `metaeditor64.exe`,
   `metaeditor.exe` and `wine` are **not** available; no MetaEditor F7 compile,
@@ -163,7 +163,7 @@ numbers.
 |---|---|---|
 | `python3 tools/check_production_ready.py --require-native` | rc=0, `OFFLINE GO: 72/72 curated checks passed` | `out/final/curated.log`, `out/production/SUMMARY.txt` |
 | All `tools/test_*.py` loop | 74 scripts: 73 rc=0, 1 rc=1 (AUD-03/AUD-04 reproduction) | `out/final/all_tests.txt`, `out/final/<test>.log` |
-| `python3 tools/check_include_graph.py --verbose` | rc=0, 6/6 PASS, 34 headers / 54 edges / all reachable | `out/final/include_graph.log` |
+| `python3 tools/check_include_graph.py --verbose` | rc=0, 7/7 PASS, 35 headers / 54 edges / all reachable | `out/final/include_graph.log` |
 | 11 remaining gates (`layout`, `presets`, `mql5-rules`, `static`, `release`, `scenario`, `preflight`, `pinmap`, `input-fingerprint`, `set-presets`, `arb-patch`) | all rc=0 | `out/final/remaining_gates.txt`, `out/final/gate_*.log` |
 | `python3 tools/test_tool_reference_integrity.py` | rc=0, 1050 resolved / 0 missing / 399 files | `out/final/test_tool_reference_integrity.log` |
 | `python3 tools/test_pmi_replay_audit.py` | rc=0; native ASan/UBSan tri-state harness and all source contracts pass | `out/final/test_pmi_replay_audit.log` |

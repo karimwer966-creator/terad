@@ -146,7 +146,11 @@ NEEDED = (["QSMC_%s.mqh" % n for n in
              # modules of MQL5/Indicators/QSMC_SmcVpEngine.mq5. They are headers of
              # this layer, so G4 holds them to the same rules: no trade API, and
              # no Alert / sound / push outside the one program that owns it.
-             "SvpCore", "SvpLiquidity", "SvpZones", "SvpVolumeProfile", "SvpDecision", "SvpChart")],
+             "SvpCore", "SvpLiquidity", "SvpZones", "SvpVolumeProfile", "SvpDecision", "SvpChart",
+             # v6.6.25 the seven-step opportunity funnel (display only), and
+             # v6.6.26 ZONE INTELLIGENCE: the ranked reversal areas and the
+             # rule that deletes an area the moment it is dead.
+             "OpportunityFunnel", "ZoneIntel")],
           [os.path.join("MQL5", "Indicators", "QSMC_ScannerProbe.mq5"),
            os.path.join("MQL5", "Indicators", "QSMC_SmcVpEngine.mq5"),
            os.path.join("MQL5", "Scripts", "QSMC_ArbiterTest.mq5"),

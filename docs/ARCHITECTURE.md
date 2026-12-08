@@ -1,7 +1,7 @@
-# QSMC architecture — v6.6.25
+# QSMC architecture — v6.6.26
 
 What the system is, what each part does, how data moves, and where the risk
-sits. Written from the source at v6.6.25; every number in it was measured
+sits. Written from the source at v6.6.26; every number in it was measured
 against the tree, not remembered.
 
 > **Status: source-contract ready. No file in this repository has been compiled
@@ -18,9 +18,9 @@ Related: [`BUFFER_CONTRACT.md`](BUFFER_CONTRACT.md) · [`INPUTS_REFERENCE.md`](I
 
 | | QSMC | QATS |
 |---|---|---|
-| Files | `nadir2.mq5`, `QSMC_AutoTrader.mq5`, 34 headers | `QuantumAutonomousTradingSystem.mq5` |
+| Files | `nadir2.mq5`, `QSMC_AutoTrader.mq5`, 35 headers | `QuantumAutonomousTradingSystem.mq5` |
 | Lines | 46,847 + 5,327 + 17,138 | 5,112 |
-| Version line | v6.6.25 / `"6.625"` | its own v1.x line |
+| Version line | v6.6.26 / `"6.626"` | its own v1.x line |
 | State | the production product | **not production-ready — no demonstrated edge** |
 
 They share no preset format and no execution path. `check_repo_layout.py:199`
@@ -39,7 +39,7 @@ rule on purpose. `README.md:6` states the split.
 | functions > 400 lines | 6 (8.6% of the file) |
 | global variables | 631, of which 586 `g_`-prefixed |
 | structs / enums | 143 |
-| inputs | 545 in `nadir2.mq5` + 71 in the EA + 57 injected by headers |
+| inputs | 547 own in `nadir2.mq5` + 71 in the EA + 61 injected by headers (the twelve chart-layer + four zone-intelligence ones included) |
 
 The file is large but not chaotic: most functions are small and single-purpose.
 The complexity is concentrated in six functions and in the global state that
@@ -51,7 +51,7 @@ terminal invokes.
 
 ## 3. Dependency graph
 
-34 headers, **54 header→header edges**, 24 program→header edges, acyclic, no
+35 headers, **54 header→header edges**, 24 program→header edges, acyclic, no
 orphans. Those are the numbers `tools/test_include_graph.py:123` pins, so the
 shape of the graph is enforced, not just observed. Three includes resolve
 outside the tree (`<Trade/Trade.mqh>`, stdlib).
@@ -64,7 +64,7 @@ Highest fan-in — what breaks if you touch it:
 | 6 | `QSMC_MarketData.mqh` |
 | 4 | `QSMC_Zones.mqh`, `QSMC_SvpCore.mqh` |
 | 3 | `QSMC_Root.mqh`, `QSMC_SignalRegistry.mqh`, `QSMC_Reaction.mqh`, `QSMC_InstanceIdentity.mqh`, `QSMC_Gates.mqh` |
-| 1 | 21 leaf headers |
+| 1 | 21 leaf headers (`QSMC_ZoneIntel.mqh` among them: pure, includes nothing) |
 
 Fan-out: `nadir2.mq5` reaches **23** headers. `QSMC_AutoTrader.mq5` reaches
 **3** — `QSMC_ExecutionRules.mqh`, `QSMC_InstanceIdentity.mqh`, and stdlib

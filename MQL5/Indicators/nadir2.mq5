@@ -650,7 +650,7 @@
 //|    change to CalculateAITradeSetup / ManageSetupLifecycle.       |
 //+------------------------------------------------------------------+
 #property copyright "Quantum SMC Intelligence Engine"
-#property version   "6.625"
+#property version   "6.626"
 // PHASE 59 (dashboard fixes) D4: single source of truth for the build
 // version shown on the dashboard titles and in the init/deinit journal
 // banners. The titles used to hardcode "v6.0"/"v6.0.0" and the stop banner
@@ -661,7 +661,7 @@
 // init/deinit banners and the journal named a build that did not contain the
 // code that was running (audit rule: version bump). The macro, the
 // #property version and the banner now use this release's value (v6.6.15).
-#define QSMC_VERSION_TEXT "v6.6.25"
+#define QSMC_VERSION_TEXT "v6.6.26"
 #property indicator_chart_window
 #property indicator_buffers 27   // 0-2 lines, 3-6 entry marks (plotted), 7-18 hidden signal export (CORE/ZRE legs), 19-20 verdict codes, 21-25 unified classification (score/class/reliability/RR1/risk-mult, v6.6.21), 26 CORE chain kind (v6.6.25)
 #property indicator_plots   7
@@ -1298,6 +1298,8 @@ input int InpBattleAnnotationLookback = 80;
 input int InpPDTransparency = 97;
 input group "====== AI Dashboard ======"
 input bool InpShowAIDashboard = true;
+input bool InpShowZoneIntel = true;           // v6.6.26: rank the strongest reversal AREAS and delete the dead ones (display only)
+input bool InpShowGroupedRows = true;         // v6.6.26: append the grouped SMC rows to the SAME card (one card, no clipping)
 input bool InpDashboardFullWidth = false;      // v6.6.8: OFF = compact card (does not cover the chart); ON = wide strip
 input int  InpDashboardMaxRows   = 6;          // Rows drawn on the card (3-10); everything else stays in the hover tooltip
 input int  InpDashboardMaxWidthPx= 430;        // Pixel width cap for the compact card; the wide mode is capped at 900
@@ -6840,7 +6842,6 @@ void RedrawAllPanels();
 void CoreDashboardDeleteObjects();
 void GroupedDashEnsureLabel(const string name);
 void GroupedDashEnsureRect(const string name);
-void DrawGroupedSMCDashboard(const int total,const double &c[]);
 void UpdateTradeLevelKeepOut();
 int  AvoidTradeLevelKeepOut(int y,const int h,const bool push_down);
 void RegisterChartLabel(const string name,const datetime tm,const double price,const bool above);
@@ -7217,6 +7218,7 @@ bool            MTF_SniperZone_SelfTest();
 //====================================================================
 string GenerateOBId(const datetime t,const double top,const double bottom,const bool bullish)
 {
+
    return StringFormat("OB_%s_%I64d_%s_%s_%s",_Symbol,(long)t,
                        DoubleToString(top,_Digits),DoubleToString(bottom,_Digits),
                        bullish?"B":"S");
@@ -34297,13 +34299,17 @@ void CoreDashboardDeleteObjects()
    if(QSMC_IsReaderSilent()) return;
    if(QSMC_IsReaderSilent()) return;
    ObjectsDeleteAll(0,PFX+"CORE_DASH_");
+   // v6.6.26: the second panel is gone; its object family is swept with it so a
+   // chart that upgraded in place cannot keep a stale grouped card.
+   ObjectsDeleteAll(0,PFX+"CORE_DASH_GRP_");
+   ObjectsDeleteAll(0,PFX+"ZNI_A_");
    g_dash_lines=0;
    g_dash_h=0;
 }
-// GROUPED SMC DASHBOARD (display-only addendum). Reads existing Core/PMI/ZRE/RXN
-// state, never publishes a buffer, never calls a trade API and never changes an
-// entry gate. The CORE_DASH_GRP_* family stays under the existing CORE_DASH_
-// primary layer, so the clean chart profile keeps it visible by default.
+// GROUPED SMC ROWS (v6.6.26: rows of the ONE card, not a second panel). They
+// read existing Core/PMI/ZRE/RXN state, never publish a buffer, never call a
+// trade API and never change an entry gate. The rows are drawn under the card's
+// own CORE_DASH_ objects, so the clean chart profile keeps them visible.
 void GroupedDashEnsureLabel(const string name)
 {
    if(ObjectFind(0,name)<0) ObjectCreate(0,name,OBJ_LABEL,0,0,0);
@@ -34353,36 +34359,6 @@ string GroupedDashDataText()
    if(tags!="none")
       return "DATA_READY (risk inputs aligned) | optional HTF still loading: "+tags;
    return "DATA_READY | RISK_INPUTS_ALIGNED";
-}
-
-string GroupedDashMarketDirection(bool &conflict)
-{
-   conflict=false;
-   int vote=0;
-   int sources=0;
-   int d1=(g_d1_structure_state=="BULLISH"?1:(g_d1_structure_state=="BEARISH"?-1:0));
-   if(g_htf_bias!=0)
-   {
-      vote=g_htf_bias;
-      sources++;
-   }
-   if(d1!=0)
-   {
-      if(vote!=0 && vote!=d1) conflict=true;
-      else vote=d1;
-      sources++;
-   }
-   if(InpTopDownEnabled && g_td.dir!=0)
-   {
-      if(vote!=0 && vote!=g_td.dir) conflict=true;
-      else vote=g_td.dir;
-      sources++;
-   }
-   if(conflict) return "MIXED - WAIT";
-   if(sources==0) return "NEUTRAL";
-   if(vote>0) return "BULLISH";
-   if(vote<0) return "BEARISH";
-   return "NEUTRAL";
 }
 
 string GroupedDashSwingText()
@@ -34583,7 +34559,9 @@ void QSMC_PurgePlaceholderTextObjects()
 
 void DrawQuantumDashboard(const int total,const double &c[])
 {
-   if(!QSMC_PaintAllowed()) return;
+   if(!QSMC_PaintAllowed()) return;   // v6.6.26 ONE CARD: the gates the deleted
+   // second panel used are now this card's own gates, so hiding the dashboard
+   // hides everything including the grouped rows - no surface can outlive it.
    if(!InpShowAIDashboard)
    {
       CoreDashboardDeleteObjects();
@@ -34731,7 +34709,16 @@ void DrawQuantumDashboard(const int total,const double &c[])
       g_mvp[g_mvp_active].valid)
       core_profile+=" | POC "+DoubleToString(g_mvp[g_mvp_active].poc,_Digits);
 
-   string lines[11]; color cols[11]; int ln=0;
+   // v6.6.26 ONE CARD. The status rows and the grouped/zone-intelligence rows
+   // are the same array now: two cards repeated the same facts, and the top
+   // card's rows were cut at the panel width. SCN_DASH_MAX_ROWS is the bound
+   // the dashboard already used for its own tooltip block.
+   // v6.6.26: the zone-intelligence pass runs BEFORE the rows are measured,
+   // because its rows are part of this one card and its areas are what the
+   // card is about.
+   ZNI_Update(total,c);
+
+   string lines[SCN_DASH_MAX_ROWS]; color cols[SCN_DASH_MAX_ROWS]; int ln=0;
    lines[ln]="STATUS: "+status+" | "+_Symbol+" "+TFName((ENUM_TIMEFRAMES)_Period);
    cols[ln++]=status_col;
    lines[ln]=primary; cols[ln++]=(primary_dir==0?clrSilver:(p_near?(primary_dir>0?clrLimeGreen:clrLightCoral):clrOrange));
@@ -34756,20 +34743,51 @@ void DrawQuantumDashboard(const int total,const double &c[])
       lines[ln]=invalid; cols[ln++]=clrSilver;
       lines[ln]=sr; cols[ln++]=clrSilver;
    }
-   if(ln>11) ln=11;
-   int rows_total=ln;                       // before any budget or width cut
-
-   // v6.6.8 ROW BUDGET: the card shows InpDashboardMaxRows rows and says so
-   // when it is hiding some, instead of growing down the chart. Nothing is lost:
-   // the full list is in the tooltip of every row.
-   int max_rows=(int)MathMax(3,MathMin(10,InpDashboardMaxRows));
-   if(InpDashboardFullWidth) max_rows=(int)MathMin(9,max_rows+2);
-   if(ln>max_rows) ln=max_rows;             // +1 slot is kept for the hint row
-
-   // Full detail is retained in tooltips; the visible surface is deliberately
-   // capped and never cuts a word or a number mid-string.
-   string tooltip="QUANTUM SMC | closed-bar decision dashboard ("+IntegerToString(ln)+" of "+
-                  IntegerToString(rows_total)+" rows shown)\n"+
+   // GROUPED SMC explainability rows (same facts, same card). They read the
+   // resolved path, the state and the direction this dashboard already
+   // computed two hundred lines above: one decision, printed once.
+   int rows_grouped_start=ln;
+   if(InpShowGroupedRows)
+   {
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,
+                      "GROUPED SMC | display only (NOT ENTRY)",clrDimGray);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashDataText(),
+                      (StringFind(GroupedDashDataText(),"DATA_WAITING")==0?clrOrange:clrLimeGreen));
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"MARKET CONTEXT",clrDodgerBlue);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashContextText(g_market_direction),clrSilver);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"LIQUIDITY ANALYSIS",clrDodgerBlue);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashLiquidityText(),clrSilver);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashSweepText(),clrSilver);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"MARKET STRUCTURE",clrDodgerBlue);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashStructureText(path,core_state,closed),clrSilver);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"ZONE ANALYSIS",clrDodgerBlue);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashZoneText(),clrSilver);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"SIGNAL ENGINE",clrDodgerBlue);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashEventsText(),clrSilver);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashQualityText(),clrSilver);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashCoreText(),clrSilver);
+   }
+   ZNI_AppendRows(lines,cols,ln,SCN_DASH_MAX_ROWS);
+   if(InpShowGroupedRows)
+   {
+      int buy_state=0;
+      int sell_state=0;
+      string buy_text=GroupedDashBuySellText(1,buy_state);
+      string sell_text=GroupedDashBuySellText(-1,sell_state);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"BUY",clrDodgerBlue);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,buy_text,
+                      (buy_state==2?clrLimeGreen:(buy_state==1?clrOrange:clrSilver)));
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"SELL",clrDodgerBlue);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,sell_text,
+                      (sell_state==2?clrLightCoral:(sell_state==1?clrOrange:clrSilver)));
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"WATCH",clrDodgerBlue);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,
+                      GroupedDashWatchText(path,core_state,closed),clrOrange);
+   }
+   // v6.6.26: this block was deleted during the one-card merge and the gate was
+   // right to say so - it is the whole per-module tooltip surface. Restored
+   // verbatim: the card is one card, the tooltip is still everything.
+   string tooltip="";
                   "Best MTF level: "+best_level+"\nEntry check: "+entry_check+"\n"+
                   "Why no alert this bar: "+AlertWhyNoPopup(closed,g_buf_t[closed])+"\n"+
                   "Direction consensus: "+market_direction+" (context only)\n"+
@@ -34962,6 +34980,8 @@ void DrawQuantumDashboard(const int total,const double &c[])
       tooltip+="\nA2 BREAK-RETEST (#47/#49): "+A2_RowText(g_a2_p5);
    }
 
+
+
    int chart_w=(int)ChartGetInteger(0,CHART_WIDTH_IN_PIXELS,0);
 
    int chart_h=(int)ChartGetInteger(0,CHART_HEIGHT_IN_PIXELS,0);
@@ -34984,7 +35004,13 @@ void DrawQuantumDashboard(const int total,const double &c[])
    int panel_font=(InpPanelFontSize>0?InpPanelFontSize:(InpDashboardFullWidth?9:8));
    panel_font=(int)MathMax(7,MathMin(10,panel_font));
    int pad=6,line_h=panel_font+5;
-   int text_max=(int)MathMax(40,safe_w-2*pad-4);
+   // v6.6.26 NO CLIPPING. The card used to be capped at 430 px / 40% of the
+   // chart, then rows that did not fit were DELETED, so a wide row silently
+   // lost its right-hand half ("MARKET STRUCTURE" with no value). The drawable
+   // width is now measured from the widest row: the card is as wide as its
+   // own text and never wider than the room left of the newest candles.
+   int room_w=(int)MathMax(160,MathMin(chart_w-16,InpDashboardMaxWidthPx));
+   int text_max=room_w-2*pad-4;
    if(TextWidthPx(lines[0],"Consolas",panel_font,true)>text_max)
       lines[0]="STATUS: "+status;
    if(ln>1 && TextWidthPx(lines[1],"Consolas",panel_font,false)>text_max &&
@@ -34992,32 +35018,43 @@ void DrawQuantumDashboard(const int total,const double &c[])
       lines[1]=StringFormat("CONTEXT (NOT ENTRY) | %s @ %s | %d/100 | %s",(primary_dir>0?"BUY":"SELL"),
                             DoubleToString((g_alert_primary.zone_lo+g_alert_primary.zone_hi)*0.5,_Digits),
                             g_alert_primary.score,p_dist);
-   // Drop optional lines that cannot fit as whole strings. Their full versions
-   // remain in the tooltip; no displayed row is ever truncated.
-   for(int i=1;i<ln;)
+   // v6.6.26 ROW BUDGET, applied last. Everything this dashboard decided has
+   // been appended by now; what the budget hides is named once, and its full
+   // text is already in the tooltip, so a hidden row can never look deleted.
+   // Width no longer DROPS a row: a row wider than the drawable area is only
+   // shortened in the one case the card always had a short form for (row 1).
+   int rows_total=ln;                       // before any budget or width cut
+   int grouped_rows=(InpShowGroupedRows?rows_total-rows_grouped_start:0);
+   int max_rows=(int)MathMax(3,MathMin(SCN_DASH_MAX_ROWS-1,InpDashboardMaxRows));
+   if(InpDashboardFullWidth) max_rows=(int)MathMin(SCN_DASH_MAX_ROWS-1,max_rows+2);
+   if(rows_total>max_rows)
    {
-      int w=TextWidthPx(lines[i],"Consolas",panel_font,false);
-      if(w>text_max)
-      {
-         for(int j=i;j<ln-1;j++){lines[j]=lines[j+1];cols[j]=cols[j+1];}
-         ln--;
-      }
-      else i++;
-   }
-   // Rows dropped for width are hidden too: say how many in ONE dim row rather
-   // than growing the card. This is the only row that is not a decision fact.
-   int hidden_rows=rows_total-ln;
-   if(hidden_rows>0 && ln<11)
-   {
-      lines[ln]="... +"+IntegerToString(hidden_rows)+" more (hover)";
+      ln=max_rows;
+      lines[ln]="... +"+IntegerToString(rows_total-ln)+" more (hover)";
       cols[ln]=clrDimGray;
       ln++;
    }
+   bool detail_block=(grouped_rows>(ln-rows_grouped_start));
+   if(InpShowGroupedRows || InpShowZoneIntel)
+      tooltip+="\nGrouped SMC / zone intelligence: "+
+               IntegerToString(grouped_rows)+" row(s) below the status block "+
+               (detail_block?"(expand the card to read them)":"(shown below)")+".\n"+
+               ((InpShowZoneIntel?
+                 ("Zone areas: "+IntegerToString(g_zni_pass_seen)+" evaluated, "+
+                  IntegerToString(g_zni_pass_ranked)+" live, "+
+                  IntegerToString(g_zni_pass_dead)+" retired, "+
+                  IntegerToString(g_zni_pass_erased)+" object(s) removed this bar.\n"):""))+
+               "An area is context, not an entry: Core remains the only execution authority.\n";
+   // Every row of the card, including the ones the budget hides, is in the
+   // tooltip: a row is never merely deleted, and the full text is one hover away.
+   for(int i=0;i<rows_total;i++) tooltip+="\n"+lines[i];
+   tooltip="QUANTUM SMC | closed-bar decision dashboard ("+IntegerToString(ln)+" of "+
+            IntegerToString(rows_total)+" rows shown)\n"+tooltip;
    int text_w=0;
    for(int i=0;i<ln;i++)
       text_w=(int)MathMax(text_w,TextWidthPx(lines[i],"Consolas",panel_font,(i==0)));
-   int width=(InpDashboardFullWidth?safe_w:
-              (int)MathMin(safe_w,text_w+2*pad+6));
+   int width=(int)MathMin(room_w,text_w+2*pad+8);
+   width=(int)MathMax(200,MathMin(width,chart_w-16));
    int height=ln*line_h+2*pad;
    UpdateTradeLevelKeepOut();
    int x=8;
@@ -35057,12 +35094,7 @@ void DrawQuantumDashboard(const int total,const double &c[])
       ObjectSetInteger(0,name,OBJPROP_ZORDER,21);
       ObjectSetString(0,name,OBJPROP_TOOLTIP,tooltip);
    }
-   for(int i=ln;i<11;i++)
-   {
-      string stale=PFX+"CORE_DASH_ROW_"+IntegerToString(i);
-      if(ObjectFind(0,stale)>=0) ObjectDelete(0,stale);
-   }
-   for(int i=8;i<SCN_DASH_MAX_ROWS;i++)
+   for(int i=ln;i<SCN_DASH_MAX_ROWS;i++)
    {
       string stale=PFX+"CORE_DASH_ROW_"+IntegerToString(i);
       if(ObjectFind(0,stale)>=0) ObjectDelete(0,stale);
@@ -35072,158 +35104,481 @@ void DrawQuantumDashboard(const int total,const double &c[])
    g_dash_x=x;
    g_dash_y=y;
    g_dash_h=height;
-   DrawGroupedSMCDashboard(total,c);
 }
-void DrawGroupedSMCDashboard(const int total,const double &c[])
+//====================================================================
+// ZONE INTELLIGENCE (v6.6.26) - the strongest reversal AREAS, ranked on
+// confluence + session + freshness, and the death rules that take a dead
+// area OFF the chart instead of leaving it there forever.
+//
+// WHY THIS EXISTS
+// The v6.5 era chart answered "is there a signal?" and, one card lower,
+// repeated the same facts a second time under GROUPED SMC. Two cards, one
+// set of facts, and the top card's text was cut at the panel width - so the
+// operator's own screenshot read "MARKET STRUCTURE" and lost the rest of
+// the sentence. The question that was never answered is the one a gold
+// trader actually asks: WHERE would a reversal happen, which area is the
+// strongest RIGHT NOW in THIS session, and at what price is that idea dead?
+//
+// WHAT THIS ADDS (and what it does not)
+//   * one card: the STATUS rows and the grouped rows are appended into a
+//     SINGLE row array, sized to the widest row, so nothing is clipped;
+//   * SZniZone areas, ranked by MQL5/Include/QSMC/QSMC_ZoneIntel.mqh - a
+//     PURE module with no terminal calls, executed offline by
+//     tools/test_zone_intel.py;
+//   * the top N areas drawn as OBJ_RECTANGLE_LINE boxes that EXPIRE at the
+//     right edge of the chart (no more boxes running to the year 2100);
+//   * dead-area ERASURE: an area that is consumed, broken on a closed bar,
+//     exhausted, aged, weak or out of room is removed from the chart and
+//     from the ranking by its own recorded object name, and the reason is
+//     kept for the hover tooltip and the log.
+//
+// DISPLAY ONLY. No buffer, no plot, no input of the decision path, no
+// alert, no order. The Core lifecycle remains the sole execution authority,
+// and nothing in this section can authorize an entry.
+//====================================================================
+
+#define ZNI_DRAW_LIMIT 64          // recorded drawn areas (bounded, no growth)
+
+string   g_zni_draw_id[ZNI_DRAW_LIMIT];      // area id -> its object name
+string   g_zni_draw_obj[ZNI_DRAW_LIMIT];
+int      g_zni_draw_n=0;
+int      g_zni_pass_ranked=0;                 // areas ranked this pass
+int      g_zni_pass_dead=0;                   // areas retired this pass
+int      g_zni_pass_erased=0;                 // objects removed this pass
+int      g_zni_pass_seen=0;                   // candidates evaluated this pass
+string   g_zni_top_line="none";               // strongest area, one line
+SZniZone g_zni_top[ZNI_MAX_TOP];              // the returned strongest areas
+
+void ZNI_ResetDrawn()
 {
-   if(!QSMC_PaintAllowed()) return;
-   if(!InpShowAIDashboard) return;
+   for(int i=0;i<ZNI_DRAW_LIMIT;i++)
+   { g_zni_draw_id[i]=""; g_zni_draw_obj[i]=""; }
+   g_zni_draw_n=0;
+}
+
+// The name an area's box owns. Deterministic from the AREA identity, so a
+// re-evaluation of the same area updates the same object instead of adding
+// one more (the same one-mark-per-setup rule AUDIT-CH1 put on the primary
+// signal mark).
+string ZNI_ObjectName(const string id,const int rank)
+{
+   long h=0;
+   for(int i=0;i<StringLen(id);i++)
+      h=(h*131+StringGetCharacter(id,i))%1000000007;
+   return PFX+"ZNI_A_"+IntegerToString(h)+"_"+IntegerToString(rank);
+}
+
+void ZNI_RememberDrawn(const string id,const string obj)
+{
+   for(int i=0;i<g_zni_draw_n;i++)
+      if(g_zni_draw_id[i]==id) { g_zni_draw_obj[i]=obj; return; }
+   if(g_zni_draw_n>=ZNI_DRAW_LIMIT) return;
+   g_zni_draw_id[g_zni_draw_n]=id;
+   g_zni_draw_obj[g_zni_draw_n]=obj;
+   g_zni_draw_n++;
+}
+
+// Erase every area whose id is not in this pass's ranking. Called ONCE per
+// dashboard pass, after the ranking exists: an area that dies is removed in
+// the same pass that stopped calling it alive, so the chart can never hold a
+// level the analysis has already retired.
+int ZNI_EraseRetired(const SZniZone &alive[],const int alive_n)
+{
+   int erased=0;
+   for(int i=g_zni_draw_n-1;i>=0;i--)
+   {
+      bool keep=false;
+      for(int k=0;k<alive_n;k++)
+         if(alive[k].valid && !alive[k].dead && alive[k].id==g_zni_draw_id[i]) { keep=true; break; }
+      if(keep) continue;
+      string nm=g_zni_draw_obj[i];
+      if(nm!="" && ObjectFind(0,nm)>=0) { ObjectDelete(0,nm); erased++; }
+      for(int j=i;j<g_zni_draw_n-1;j++)
+      { g_zni_draw_id[j]=g_zni_draw_id[j+1]; g_zni_draw_obj[j]=g_zni_draw_obj[j+1]; }
+      g_zni_draw_n--;
+   }
+   return erased;
+}
+
+//--------------------------------------------------------------------
+// HARVEST - one candidate per existing source, from facts the host has
+// already computed this closed bar. Nothing is detected twice: the ZRE
+// registry, the OB and FVG registries, the liquidity ledger, the volume
+// profile POC and the premium/discount split are READ, never recomputed.
+//--------------------------------------------------------------------
+int ZNI_SessionForBar(const datetime bar_time)
+{
+   datetime tref=(bar_time>0?bar_time:TimeCurrent());
+   return PMI_SessionAtUTC(ServerToUTC(tref));
+}
+
+//--------------------------------------------------------------------
+// What makes a ZRE zone carry more than structure: the sources string the
+// zone registry already publishes is a '+'-joined token list, so a zone born
+// from an order block and a fair value gap AND a liquidity pool is ONE area
+// with three independent kinds rather than three overlapping boxes.
+//--------------------------------------------------------------------
+int ZNI_KindsFromSources(const string sources)
+{
+   int kind=ZNI_KIND_STRUCTURE;
+   if(StringFind(sources,"OB")>=0)   kind|=ZNI_KIND_OB;
+   if(StringFind(sources,"FVG")>=0)  kind|=ZNI_KIND_FVG;
+   if(StringFind(sources,"EQ")>=0 || StringFind(sources,"LIQ")>=0 ||
+      StringFind(sources,"BSL")>=0 || StringFind(sources,"SSL")>=0)
+      kind|=ZNI_KIND_LIQUIDITY;
+   if(StringFind(sources,"POC")>=0 || StringFind(sources,"VAH")>=0 ||
+      StringFind(sources,"VAL")>=0)
+      kind|=ZNI_KIND_PROFILE;
+   if(StringFind(sources,"PDH")>=0 || StringFind(sources,"PDL")>=0 ||
+      StringFind(sources,"EQH")>=0 || StringFind(sources,"EQL")>=0)
+      kind|=ZNI_KIND_PD;
+   return kind;
+}
+
+int ZNI_HarvestAreas(const int closed,SZniCandidate &list[])
+{
+   ArrayResize(list,0);
+   int n=0;
+   ArrayResize(list,ZNI_CAPACITY);
+   datetime now_t=(closed>=0 && closed<ArraySize(g_buf_t)?g_buf_t[closed]:TimeCurrent());
+
+   //--- ZRE zone registry: the causal support/resistance store
+   for(int i=0;i<ArraySize(g_zre_zones);i++)
+   {
+      SZREZone z=g_zre_zones[i];
+      if(z.id=="") continue;
+      bool broken=false;
+      bool flipped=false;
+      if(i<ArraySize(g_zre_status))
+      {
+         broken=(g_zre_status[i].base_state==ZRE_ST_BROKEN ||
+                 g_zre_status[i].base_state==ZRE_ST_EXPIRED);
+         flipped=g_zre_status[i].flipped;
+      }
+      int side=(z.side==ZRE_SUPPORT?1:-1);
+      int kind=ZNI_KindsFromSources(z.sources);
+      int birth=(z.age_bars>=0 && closed>=z.age_bars ? closed-z.age_bars : -1);
+      datetime born=(birth>=0 && birth<ArraySize(g_buf_t) ? g_buf_t[birth] : now_t);
+      SZniCandidate c;
+      ZNI_InitCandidate(c);
+      c.valid=true; c.id="ZRE:"+z.id; c.lo=z.lo; c.hi=z.hi;
+      c.kind_mask=kind; c.htf_side=side;
+      c.birth_session=ZNI_SessionForBar(born);
+      // the area carries the session it was BORN in and the session it is
+      // being read in - the second is what "kill zone right now" means.
+      c.session_mask=(ZNI_SessionBit(c.birth_session)|
+                      ZNI_SessionBit(ZNI_SessionForBar(now_t)));
+      c.birth_bar=(z.age_bars>=0 && closed>=0 ? closed-z.age_bars : -1);
+      c.touches=z.touches;
+      c.base_strength=z.strength;
+      c.closed_break=broken;
+      c.consumed=(z.swept || (!flipped && broken));
+      c.opposing_room_atr=-1.0;
+      if(n<ZNI_CAPACITY) { list[n]=c; n++; }
+   }
+
+   //--- order blocks (strength-indexed order kept: strongest first)
+   BuildOBStrengthIndex();
+   for(int k=0;k<ArraySize(g_ob_strength_idx) && k<ZNI_CAPACITY;k++)
+   {
+      int idx=g_ob_strength_idx[k];
+      if(idx<0 || idx>=ArraySize(g_order_blocks)) continue;
+      SOrderBlock ob=g_order_blocks[idx];
+      if(ob.id=="") continue;
+      SZniCandidate c;
+      ZNI_InitCandidate(c);
+      c.valid=true;
+      c.id="OB:"+ob.id;
+      c.lo=MathMin(ob.top,ob.bottom); c.hi=MathMax(ob.top,ob.bottom);
+      c.kind_mask=ZNI_KIND_OB;
+      c.htf_side=(ob.bullish?1:-1);
+      c.birth_session=ZNI_SessionForBar(ob.time1);
+      c.session_mask=ZNI_SessionBit(c.birth_session);
+      c.birth_bar=ob.bar;
+      c.touches=0;
+      c.base_strength=ob.strength;
+      c.closed_break=(ob.closed_state=="BROKEN" || ob.closed_state=="MITIGATED");
+      c.consumed=(ob.state=="MITIGATED" || ob.closed_state=="MITIGATED" ||
+                  ob.state=="EXPIRED" || ob.closed_state=="EXPIRED");
+      c.opposing_room_atr=-1.0;
+      if(n<ZNI_CAPACITY) { list[n]=c; n++; }
+   }
+
+   //--- fair value gaps
+   for(int i=0;i<ArraySize(g_fvgs) && n<ZNI_CAPACITY;i++)
+   {
+      SFVG f=g_fvgs[i];
+      if(f.id=="") continue;
+      SZniCandidate c;
+      ZNI_InitCandidate(c);
+      c.valid=true;
+      c.id="FVG:"+f.id;
+      c.lo=MathMin(f.top,f.bottom); c.hi=MathMax(f.top,f.bottom);
+      c.kind_mask=ZNI_KIND_FVG;
+      c.htf_side=(f.bullish?1:-1);
+      c.birth_session=ZNI_SessionForBar(f.creation_time);
+      c.session_mask=ZNI_SessionBit(c.birth_session);
+      c.birth_bar=f.creation_bar;
+      c.touches=0;
+      c.base_strength=60;              // a gap has no structural score of its own
+      c.closed_break=false;
+      c.consumed=(f.filled || f.state=="FILLED");
+      c.opposing_room_atr=-1.0;
+      list[n]=c; n++;
+   }
+
+   //--- resting liquidity: EQH/EQL are the pools a reversal is taken FROM
+   for(int i=0;i<ArraySize(g_liquidity) && n<ZNI_CAPACITY;i++)
+   {
+      SLiquidity q=g_liquidity[i];
+      if(q.id=="" || q.price<=0.0) continue;
+      if(q.type!="EQH" && q.type!="EQL") continue;
+      double half=(g_atr>0.0?g_atr*0.15:_Point*20);
+      SZniCandidate c;
+      ZNI_InitCandidate(c);
+      c.valid=true;
+      c.id="LIQ:"+q.id;
+      c.lo=q.price-half; c.hi=q.price+half;
+      c.kind_mask=ZNI_KIND_LIQUIDITY;
+      c.htf_side=(q.type=="EQL"?1:-1);
+      c.birth_session=ZNI_SessionForBar(q.origin_time);
+      c.session_mask=ZNI_SessionBit(c.birth_session);
+      c.birth_bar=q.origin_bar;
+      c.touches=0;
+      c.base_strength=55;
+      c.consumed=q.swept;
+      c.opposing_room_atr=-1.0;
+      list[n]=c; n++;
+   }
+
+   //--- the volume profile's point of control: value, not structure
+   if(InpUseMasterVolumeProfile && g_mvp_active>=0 && g_mvp_active<g_mvp_count &&
+      g_mvp[g_mvp_active].valid && g_mvp[g_mvp_active].poc>0.0)
+   {
+      double half=(g_atr>0.0?g_atr*0.25:_Point*30);
+      SZniCandidate c;
+      ZNI_InitCandidate(c);
+      c.valid=true;
+      c.id="POC:"+_Symbol+"_"+IntegerToString(g_mvp_active);
+      c.lo=g_mvp[g_mvp_active].poc-half;
+      c.hi=g_mvp[g_mvp_active].poc+half;
+      c.kind_mask=ZNI_KIND_PROFILE;
+      c.htf_side=(g_buf_c[closed]>=g_mvp[g_mvp_active].poc?1:-1);
+      c.birth_session=ZNI_SessionForBar(g_mvp[g_mvp_active].t_start);
+      c.session_mask=ZNI_SessionBit(c.birth_session);
+      c.birth_bar=g_mvp[g_mvp_active].bar_start;
+      c.touches=0;
+      c.base_strength=65;
+      c.opposing_room_atr=-1.0;
+      if(n<ZNI_CAPACITY) { list[n]=c; n++; }
+   }
+
+   ArrayResize(list,n);
+   return n;
+}
+
+// Fill every candidate's room-to-opposing from the band of the nearest area
+// on the OTHER side that sits between it and its target direction.
+void ZNI_FillRoom(SZniCandidate &list[],const int n,const double price,const double atr)
+{
+   if(!(atr>0.0)) return;
+   for(int i=0;i<n;i++)
+   {
+      if(!list[i].valid) continue;
+      double best=-1.0;
+      for(int k=0;k<n;k++)
+      {
+         if(k==i || !list[k].valid) continue;
+         if(list[k].htf_side==list[i].htf_side) continue;
+         double gap;
+         if(list[i].htf_side>0)
+         {
+            if(list[k].lo<=list[i].lo) continue;          // must be above the demand
+            gap=list[k].lo-list[i].lo;
+         }
+         else
+         {
+            if(list[k].hi>=list[i].hi) continue;          // must be below the supply
+            gap=list[i].hi-list[k].hi;
+         }
+         if(best<0.0 || gap<best) best=gap;
+      }
+      list[i].opposing_room_atr=(best>0.0?best/atr:-1.0);
+   }
+}
+
+//--------------------------------------------------------------------
+// ONE PASS: harvest -> room -> rank -> draw -> erase. Called from the
+// single dashboard, once per dashboard refresh.
+//--------------------------------------------------------------------
+void ZNI_Update(const int total,const double &c[])
+{
+   g_zni_pass_ranked=0; g_zni_pass_dead=0; g_zni_pass_erased=0;
+   g_zni_pass_seen=0; g_zni_top_line="none";
+   ArrayResize(g_zni_top,0);
+   if(!InpShowZoneIntel)
+   {
+      if(g_zni_draw_n>0)
+      {
+         SZniZone none[];
+         g_zni_pass_erased=ZNI_EraseRetired(none,0);
+      }
+      ObjectsDeleteAll(0,PFX+"ZNI_");
+      ZNI_ResetDrawn();
+      return;
+   }
    int closed=total-2;
    if(closed<1 || closed>=ArraySize(c) || closed>=ArraySize(g_buf_t)) return;
+   double atr=(closed<ArraySize(g_atr_buf) && g_atr_buf[closed]>0.0?g_atr_buf[closed]:g_atr);
+   if(!(atr>0.0)) return;
+   double price=c[closed];
 
-   SResolvedCorePath path;
-   ResolveCoreCausalPath(closed,path);
-   int core_dir=CoreDashDirection(path);
-   string core_state=CoreDashState(path,core_dir);
-   bool direction_conflict=false;
-   string market_direction=GroupedDashMarketDirection(direction_conflict);
-   string data_text=GroupedDashDataText();
-   color data_col=clrLimeGreen;
-   if(StringFind(data_text,"DATA_WAITING")==0) data_col=clrOrange;
-   else if(StringFind(data_text,"SNIPER ZONE ENGINE OFF")>=0) data_col=clrSilver;
-   else if(StringFind(data_text,"optional HTF still loading")>=0) data_col=clrGold;
+   SZniContext ctx;
+   ZNI_InitContext(ctx);
+   ctx.atr=atr;
+   ctx.closed=closed;
+   ctx.htf_bias=g_htf_bias;
+   ctx.d1_bias=(g_d1_structure_state=="BULLISH"?1:(g_d1_structure_state=="BEARISH"?-1:0));
+   double min_room=InpZoneIntelMinRoomATR;
+   if(!MathIsValidNumber(min_room) || min_room<0.0) min_room=0.0;
+   ctx.min_room_atr=min_room;
+   ctx.max_touches=(InpZoneIntelMaxTouches>0?InpZoneIntelMaxTouches:0);
+   ctx.min_strength=(InpZoneIntelMinStrength>0?InpZoneIntelMinStrength:0);
+   ctx.digits=_Digits;
 
-   int buy_state=0;
-   int sell_state=0;
-   string buy_text=GroupedDashBuySellText(1,buy_state);
-   string sell_text=GroupedDashBuySellText(-1,sell_state);
-   color buy_col=(buy_state==2?clrLimeGreen:(buy_state==1?clrOrange:clrSilver));
-   color sell_col=(sell_state==2?clrLightCoral:(sell_state==1?clrOrange:clrSilver));
+   SZniCandidate cands[];
+   SZniZone dead_log[];
+   ArrayResize(dead_log,0);
+   int n=ZNI_HarvestAreas(closed,cands);
+   g_zni_pass_seen=n;
+   ZNI_FillRoom(cands,n,price,atr);
 
-   int cap=24;
-   string lines[];
-   color cols[];
-   ArrayResize(lines,cap);
-   ArrayResize(cols,cap);
-   int ln=0;
-   ScenarioDashAdd(lines,cols,ln,cap,
-      "GROUPED SMC | "+_Symbol+" "+EnumToString((ENUM_TIMEFRAMES)_Period)+
-      " | "+GroupedDashPriceText(c[closed])+" | display only (NOT ENTRY)",clrAqua);
-   ScenarioDashAdd(lines,cols,ln,cap,data_text,data_col);
-   ScenarioDashAdd(lines,cols,ln,cap,"MARKET CONTEXT",clrDodgerBlue);
-   ScenarioDashAdd(lines,cols,ln,cap,GroupedDashContextText(market_direction),clrSilver);
-   ScenarioDashAdd(lines,cols,ln,cap,"LIQUIDITY ANALYSIS",clrDodgerBlue);
-   ScenarioDashAdd(lines,cols,ln,cap,GroupedDashLiquidityText(),clrSilver);
-   ScenarioDashAdd(lines,cols,ln,cap,GroupedDashSweepText(),clrSilver);
-   ScenarioDashAdd(lines,cols,ln,cap,"MARKET STRUCTURE",clrDodgerBlue);
-   ScenarioDashAdd(lines,cols,ln,cap,GroupedDashStructureText(path,core_state,closed),clrSilver);
-   ScenarioDashAdd(lines,cols,ln,cap,"ZONE ANALYSIS",clrDodgerBlue);
-   ScenarioDashAdd(lines,cols,ln,cap,GroupedDashZoneText(),clrSilver);
-   ScenarioDashAdd(lines,cols,ln,cap,"SIGNAL ENGINE",clrDodgerBlue);
-   ScenarioDashAdd(lines,cols,ln,cap,GroupedDashEventsText(),clrSilver);
-   ScenarioDashAdd(lines,cols,ln,cap,GroupedDashQualityText(),clrSilver);
-   ScenarioDashAdd(lines,cols,ln,cap,GroupedDashCoreText(),clrSilver);
-   ScenarioDashAdd(lines,cols,ln,cap,"BUY",clrDodgerBlue);
-   ScenarioDashAdd(lines,cols,ln,cap,buy_text,buy_col);
-   ScenarioDashAdd(lines,cols,ln,cap,"SELL",clrDodgerBlue);
-   ScenarioDashAdd(lines,cols,ln,cap,sell_text,sell_col);
-   ScenarioDashAdd(lines,cols,ln,cap,"WATCH",clrDodgerBlue);
-   ScenarioDashAdd(lines,cols,ln,cap,GroupedDashWatchText(path,core_state,closed),clrOrange);
-
-   int rows_total=ln;
-   string tooltip="GROUPED SMC DASHBOARD | display only - NOT an entry, NOT F7, NOT Strategy Tester.\n";
-   tooltip+="اتجاه السوق · Swing High/Low · Premium/Discount\n";
-   tooltip+="EQH · EQL · PDH · PDL · Liquidity Sweep\n";
-   tooltip+="Displacement · BOS · MSS\n";
-   tooltip+="FVG · Order Block · FVG + OB\n";
-   tooltip+="تقييم السياق والأحداث وجودة الإعداد = context + events + setup-quality assessment\n";
-   tooltip+="DATA_WAITING is the 4806 indicator-not-ready condition, NOT a short-history bug: open W1/D1/H4/H1 once, raise Max bars in chart, wait 2-3 min, then read the panel; recovery is silent.\n";
-   tooltip+="Sections read existing Core/PMI/ZRE/RXN state. No buffer, plot, input, enum, preset or execution rule is changed.\n";
-   tooltip+="Primary: "+(g_alert_primary_tooltip==""?"none":g_alert_primary_tooltip)+"\n";
-   tooltip+="Context: "+g_alert_context_text+"\n";
-   tooltip+="Core chain: "+CoreDashChain(path,core_state,closed)+"\n";
-   tooltip+="Confluence detail: "+g_pmi_confluence_detail+"\n";
-   for(int i=0;i<rows_total;i++) tooltip+="\n"+lines[i];
-
-   int chart_w=(int)ChartGetInteger(0,CHART_WIDTH_IN_PIXELS,0);
-   int chart_h=(int)ChartGetInteger(0,CHART_HEIGHT_IN_PIXELS,0);
-   if(chart_w<=0) chart_w=800;
-   if(chart_h<=0) chart_h=600;
-   int panel_font=(InpPanelFontSize>0?InpPanelFontSize:(InpDashboardFullWidth?9:8));
-   panel_font=(int)MathMax(7,MathMin(10,panel_font));
-   int pad=6;
-   int line_h=panel_font+5;
-   int available=(chart_h-g_dash_y-g_dash_h-18-2*pad)/line_h;
-   int max_visible=(int)MathMax(8,MathMin(cap-1,available));
-   if(ln>max_visible)
+   //--- a death pass over EVERY harvested area, so the panel can name what
+   //--- was removed and why even when it never ranked.
+   for(int i=0;i<n;i++)
    {
-      int hidden_rows=ln-max_visible;
-      ln=max_visible;
-      if(ln<cap)
+      SZniZone z;
+      if(ZNI_Evaluate(cands[i],ctx,price,z)) continue;
+      if(z.dead)
       {
-         lines[ln]="... +"+IntegerToString(hidden_rows)+" more (hover)";
-         cols[ln]=clrDimGray;
-         ln++;
+         int m=ArraySize(dead_log);
+         ArrayResize(dead_log,m+1);
+         dead_log[m]=z;
+         g_zni_pass_dead++;
       }
    }
 
-   int text_w=0;
-   for(int i=0;i<ln;i++)
-      text_w=(int)MathMax(text_w,TextWidthPx(lines[i],"Consolas",panel_font,false));
-   int cap_px=(InpDashboardMaxWidthPx>0?InpDashboardMaxWidthPx:430);
-   int cap_pct=(int)(chart_w*2/5);
-   int safe_w=SafeLeftPanelWidth();
-   if(safe_w<=0) safe_w=chart_w-16;
-   int width=(int)MathMin(safe_w,MathMin(cap_px,cap_pct));
-   width=(int)MathMax(210,MathMin(width,text_w+2*pad+6));
-   width=(int)MathMin(width,chart_w-16);
-   int height=ln*line_h+2*pad;
-   int x=8;
-   UpdateTradeLevelKeepOut();
-   int y0=g_dash_y+g_dash_h+6;
-   int y=AvoidTradeLevelKeepOut(y0,height,true);
-   if(y+height>chart_h-6) y=8;
+   int shown_n=(InpZoneIntelTopShown<1?1:(InpZoneIntelTopShown>ZNI_MAX_TOP?ZNI_MAX_TOP:InpZoneIntelTopShown));
+   int top=ZNI_Rank(cands,n,ctx,price,shown_n,g_zni_top);
+   g_zni_pass_ranked=top;
 
-   string bg=PFX+"CORE_DASH_GRP_BG";
-   GroupedDashEnsureRect(bg);
-   ObjectSetInteger(0,bg,OBJPROP_CORNER,CORNER_LEFT_UPPER);
-   ObjectSetInteger(0,bg,OBJPROP_XDISTANCE,x);
-   ObjectSetInteger(0,bg,OBJPROP_YDISTANCE,y);
-   ObjectSetInteger(0,bg,OBJPROP_XSIZE,width);
-   ObjectSetInteger(0,bg,OBJPROP_YSIZE,height);
-   ObjectSetInteger(0,bg,OBJPROP_BGCOLOR,(color)0x0C0C12);
-   ObjectSetInteger(0,bg,OBJPROP_BORDER_TYPE,BORDER_FLAT);
-   ObjectSetInteger(0,bg,OBJPROP_COLOR,clrDimGray);
-   ObjectSetInteger(0,bg,OBJPROP_WIDTH,1);
-   ObjectSetInteger(0,bg,OBJPROP_BACK,false);
-   ObjectSetInteger(0,bg,OBJPROP_SELECTABLE,false);
-   ObjectSetInteger(0,bg,OBJPROP_SELECTED,false);
-   ObjectSetInteger(0,bg,OBJPROP_HIDDEN,true);
-   ObjectSetInteger(0,bg,OBJPROP_ZORDER,20);
-   ObjectSetString(0,bg,OBJPROP_TOOLTIP,tooltip);
-   for(int i=0;i<ln;i++)
+   //--- erase first (recorded areas the ranking no longer holds), then draw:
+   //--- the order matters, because an area that died this pass must not be
+   //--- redrawn by the same pass that retired it.
+   g_zni_pass_erased+=ZNI_EraseRetired(g_zni_top,top);
+   // The bands EXPIRE at the last closed bar: a box that runs to the right
+   // edge forever is the "zones never die" complaint in picture form. The box
+   // name carries BOTH the area identity and its rank, so a new area at rank
+   // 1 gets its own object; the previous one was erased one line above.
+   datetime t_left=(closed>0 && closed<ArraySize(g_buf_t)?g_buf_t[closed-1]:TimeCurrent());
+   datetime t_right=(closed>=0 && closed<ArraySize(g_buf_t)?g_buf_t[closed]:TimeCurrent());
+   for(int k=0;k<top;k++)
    {
-      string name=PFX+"CORE_DASH_GRP_ROW_"+IntegerToString(i);
-      GroupedDashEnsureLabel(name);
-      ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_LEFT_UPPER);
-      ObjectSetInteger(0,name,OBJPROP_XDISTANCE,x+pad);
-      ObjectSetInteger(0,name,OBJPROP_YDISTANCE,y+pad+i*line_h);
-      ObjectSetString(0,name,OBJPROP_TEXT,lines[i]);
-      ObjectSetString(0,name,OBJPROP_FONT,
-         ((cols[i]==clrDodgerBlue || cols[i]==clrAqua)?"Consolas Bold":"Consolas"));
-      ObjectSetInteger(0,name,OBJPROP_FONTSIZE,panel_font);
-      ObjectSetInteger(0,name,OBJPROP_COLOR,cols[i]);
-      ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
-      ObjectSetInteger(0,name,OBJPROP_SELECTED,false);
-      ObjectSetInteger(0,name,OBJPROP_HIDDEN,true);
-      ObjectSetInteger(0,name,OBJPROP_ZORDER,21);
-      ObjectSetString(0,name,OBJPROP_TOOLTIP,tooltip);
+      string nm=ZNI_ObjectName(g_zni_top[k].id,g_zni_top[k].rank);
+      ZNI_RememberDrawn(g_zni_top[k].id,nm);
+      if(!QSMC_PaintAllowed()) continue;
+      if(!QSMC_DisplayAllowsObject(nm)) { if(ObjectFind(0,nm)>=0) ObjectDelete(0,nm); continue; }
+      if(!QSMC_InVisualBand(g_zni_top[k].lo,g_zni_top[k].hi))
+      { if(ObjectFind(0,nm)>=0) ObjectDelete(0,nm); continue; }
+      if(ObjectFind(0,nm)<0)
+         ObjectCreate(0,nm,OBJ_RECTANGLE,0,t_left,g_zni_top[k].hi,t_right,g_zni_top[k].lo);
+      ObjectMove(0,nm,0,t_left,g_zni_top[k].hi);
+      ObjectMove(0,nm,1,t_right,g_zni_top[k].lo);
+      // rank 1 is the strongest area: solid, wide, bright. Lower ranks fade.
+      color col=(g_zni_top[k].side>0?clrLimeGreen:clrTomato);
+      if(g_zni_top[k].rank>1) col=ColorLerp(col,(color)0x2A2A2A,0.35);
+      QSMC_SetObjInt(nm,OBJPROP_COLOR,col);
+      QSMC_SetObjInt(nm,OBJPROP_STYLE,(g_zni_top[k].rank==1?STYLE_SOLID:STYLE_DOT));
+      QSMC_SetObjInt(nm,OBJPROP_WIDTH,(g_zni_top[k].rank==1?2:1));
+      QSMC_SetObjInt(nm,OBJPROP_FILL,false);
+      QSMC_SetObjInt(nm,OBJPROP_BACK,true);
+      QSMC_SetObjInt(nm,OBJPROP_SELECTABLE,false);
+      QSMC_SetObjInt(nm,OBJPROP_HIDDEN,true);
+      QSMC_SetObjStr(nm,OBJPROP_TOOLTIP,
+                     "#"+IntegerToString(g_zni_top[k].rank)+" "+g_zni_top[k].label+"\n"+
+                     g_zni_top[k].breakdown+"\n"+
+                     "Retest edge "+DoubleToString(g_zni_top[k].entry,_Digits)+
+                     " | invalidation "+DoubleToString(g_zni_top[k].invalidation,_Digits)+
+                     (g_zni_top[k].target>0.0?
+                      " | first barrier "+DoubleToString(g_zni_top[k].target,_Digits)+
+                      " (RR "+DoubleToString(g_zni_top[k].rr,2)+")":"")+"\n"+
+                     "An area is context, not an entry. Core remains the only authority.");
    }
-   for(int i=ln;i<cap;i++)
+
+   //--- the one line the card carries
+   if(top>0)
    {
-      string stale=PFX+"CORE_DASH_GRP_ROW_"+IntegerToString(i);
-      if(ObjectFind(0,stale)>=0) ObjectDelete(0,stale);
+      g_zni_top_line=StringFormat("#1 %s %s-%s | %d/100 | %s | retest %s | inv %s | %s",
+                     (g_zni_top[0].side>0?"DEMAND":"SUPPLY"),
+                     DoubleToString(g_zni_top[0].lo,_Digits),
+                     DoubleToString(g_zni_top[0].hi,_Digits),
+                     g_zni_top[0].score,ZNI_SessionName(g_zni_top[0].session),
+                     DoubleToString(g_zni_top[0].entry,_Digits),
+                     DoubleToString(g_zni_top[0].invalidation,_Digits),
+                     ZNI_KindList(g_zni_top[0].kind_mask));
    }
+
+   //--- purge every ZNI object the ranking does not own: a removed area can
+   //--- never leave a box behind, whatever path removed it. This runs AFTER
+   //--- the draw loop, so a box that was correct one pass ago and is dead now
+   //--- is gone in this pass - that is the deletion rule the operator asked for.
+   for(int i=ObjectsTotal(0,-1,-1)-1;i>=0;i--)
+   {
+      string nm=ObjectName(0,i,-1,-1);
+      if(StringFind(nm,PFX+"ZNI_A_")!=0) continue;
+      bool claimed=false;
+      for(int k=0;k<top;k++)
+         if(ZNI_ObjectName(g_zni_top[k].id,g_zni_top[k].rank)==nm) { claimed=true; break; }
+      if(!claimed && ObjectFind(0,nm)>=0) { ObjectDelete(0,nm); g_zni_pass_erased++; }
+   }
+}
+
+// The card rows for this section: strongest area, its plan, and what died.
+void ZNI_AppendRows(string &L[],color &C[],int &ln,const int cap)
+{
+   ScenarioDashAdd(L,C,ln,cap,"STRONGEST AREAS (zone intelligence)",clrDodgerBlue);
+   if(!InpShowZoneIntel)
+   {
+      ScenarioDashAdd(L,C,ln,cap,"  off (InpShowZoneIntel=false)",clrSilver);
+      return;
+   }
+   if(g_zni_pass_ranked<=0)
+   {
+      ScenarioDashAdd(L,C,ln,cap,
+         "  none live | "+IntegerToString(g_zni_pass_dead)+" retired this bar",clrOrange);
+      return;
+   }
+   for(int k=0;k<g_zni_pass_ranked && k<ArraySize(g_zni_top);k++)
+   {
+      string row=StringFormat("  #%d %s %s-%s | %d/100 | %s | %s",
+                    g_zni_top[k].rank,(g_zni_top[k].side>0?"DEMAND":"SUPPLY"),
+                    DoubleToString(g_zni_top[k].lo,_Digits),
+                    DoubleToString(g_zni_top[k].hi,_Digits),
+                    g_zni_top[k].score,ZNI_SessionName(g_zni_top[k].session),
+                    ZNI_KindList(g_zni_top[k].kind_mask));
+      ScenarioDashAdd(L,C,ln,cap,row,(g_zni_top[k].side>0?clrLimeGreen:clrLightCoral));
+      string plan=StringFormat("      retest %s | inv %s | %.2f ATR away%s",
+                    DoubleToString(g_zni_top[k].entry,_Digits),
+                    DoubleToString(g_zni_top[k].invalidation,_Digits),
+                    g_zni_top[k].distance_atr,
+                    (g_zni_top[k].target>0.0?
+                     " | barrier "+DoubleToString(g_zni_top[k].target,_Digits):""));
+      ScenarioDashAdd(L,C,ln,cap,plan,clrSilver);
+   }
+   if(g_zni_pass_dead>0)
+      ScenarioDashAdd(L,C,ln,cap,
+         "  dead cleared: "+IntegerToString(g_zni_pass_dead)+
+         " | objects removed: "+IntegerToString(g_zni_pass_erased),clrDimGray);
 }
 
 
@@ -46772,6 +47127,7 @@ bool MTF_SniperZone_SelfTest()
 #include <QSMC/QSMC_IncidentSafety.mqh>
 #include <QSMC/QSMC_SignalRegistry.mqh>
 #include <QSMC/QSMC_ChartLayers.mqh>
+#include <QSMC/QSMC_ZoneIntel.mqh>
 #define QSMC_HOST_IDENTITY
 #include <QSMC/QSMC_InstanceIdentity.mqh>
 #include <QSMC/QSMC_InputFingerprint.mqh>

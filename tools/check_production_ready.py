@@ -166,6 +166,10 @@ CHECKS = [
     # poisoned-array build and the sanitizers. Native: 77 without g++.
     ("qsmc-chart-hygiene", [sys.executable, "tools/test_qsmc_chart_hygiene.py"]),
     ("qsmc-smcvp-engine", [sys.executable, "tools/test_qsmc_smcvp.py"]),
+    # v6.6.26 ZONE INTELLIGENCE: compiles and EXECUTES the real
+    # QSMC_ZoneIntel.mqh self-test on the host, then audits the host wiring -
+    # rank, draw, and the deletion of an area the ranking no longer holds.
+    ("zone-intelligence", [sys.executable, "tools/test_zone_intel.py"]),
     ("release-gate", [sys.executable, "tools/check_release_gate.py"]),
 ]
 

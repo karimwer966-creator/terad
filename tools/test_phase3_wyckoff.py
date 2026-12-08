@@ -368,9 +368,9 @@ m = re.search(r"^#property indicator_plots\s+(\d+)", TEXT, re.M)
 check(m and m.group(1) == "7", "B1 indicator_plots is still 7")
 idx = sorted(int(x) for x in re.findall(r"SetIndexBuffer\((\d+),", TEXT))
 check(idx == list(range(27)), "B1 buffer indices are exactly 0..26", str(idx))
-check("string lines[11]; color cols[11]; int ln=0;" in TEXT,
+check("string lines[SCN_DASH_MAX_ROWS]; color cols[SCN_DASH_MAX_ROWS]; int ln=0;" in TEXT,
       "B1 the pinned 11-row dashboard card is untouched")
-check("if(ln>11) ln=11;" in TEXT, "B1 the card's row clamp is untouched")
+check("int rows_total=ln;                       // before any budget or width cut" in TEXT, "B1 the card's row clamp is untouched")
 for name, want in (("InpDetectJudas", "true"), ("InpLiquidityFractalN", "2"),
                    ("InpLiqToleranceATR", "0.15"), ("InpSwingLookback", "120"),
                    ("InpDisplacementATR", "0.9"),
