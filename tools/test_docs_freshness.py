@@ -192,12 +192,12 @@ ANCHORS = [
      r"\bAnalyzeClosedCandle\s*\(", "AnalyzeClosedCandle"),
     ('AnalyzeCandleIntelligence defined at L21387', 21387,
      r"\bAnalyzeCandleIntelligence\s*\(", "AnalyzeCandleIntelligence"),
-    ('MTF_SniperEvaluateEntryTriggers defined at L46316', 46316,
+    ('MTF_SniperEvaluateEntryTriggers defined at L46315', 46315,
      r"\bMTF_SniperEvaluateEntryTriggers\s*\(", "MTF_SniperEvaluateEntryTriggers"),
-    ('MTF_SniperComputeTradeManagement defined at L46469', 46469,
+    ('MTF_SniperComputeTradeManagement defined at L46468', 46468,
      r"\bMTF_SniperComputeTradeManagement\s*\(", "MTF_SniperComputeTradeManagement"),
-    ('IsFractalHigh defined at L36341', 36341, r"\bIsFractalHigh\s*\(", "IsFractalHigh"),
-    ('IsFractalLow defined at L36352', 36352, r"\bIsFractalLow\s*\(", "IsFractalLow"),
+    ('IsFractalHigh defined at L36340', 36340, r"\bIsFractalHigh\s*\(", "IsFractalHigh"),
+    ('IsFractalLow defined at L36351', 36351, r"\bIsFractalLow\s*\(", "IsFractalLow"),
     ('FractalRightBars defined at L25295', 25295,
      r"\bFractalRightBars\s*\(", "FractalRightBars"),
     ('ScoreStructure defined at L19111', 19111,
@@ -214,13 +214,13 @@ ANCHORS = [
      r"\bCalculateAITradeSetup\s*\(", "CalculateAITradeSetup"),
     ('TheoreticalRiskMoney defined at L24552', 24552,
      r"\bTheoreticalRiskMoney\s*\(", "TheoreticalRiskMoney"),
-    ('TopDown_Evaluate defined at L35934', 35934,
+    ('TopDown_Evaluate defined at L35933', 35933,
      r"^void\s+TopDown_Evaluate\s*\(", "TopDown_Evaluate"),
-    ('TopDown_Update defined at L36212', 36212,
+    ('TopDown_Update defined at L36211', 36211,
      r"^void\s+TopDown_Update\s*\(", "TopDown_Update"),
-    ('existing R:R gate at L36173', 36173,
+    ('existing R:R gate at L36172', 36172,
      r"if\(rr\+1e-9<InpTopDownMinRR\)", None),
-    ('existing R:R failure message at L36175', 36175,
+    ('existing R:R failure message at L36174', 36174,
      r"R:R %\.2f below required %\.2f", None),
     ('final_score assignments begin at L22739', 22739, r"\bfinal_score\s*=", None),
     ('OBIsExpired called at L16432', 16432, r"\bOBIsExpired\s*\(", None),
@@ -323,13 +323,13 @@ check(RM_DEF < RM_GUARD < RM_DEF + 40,
 
 # ==================================================== C. dashboard tooltip guards
 GUARDS = [
-    (34824, r"InpEnableConfluence\|\|InpEnableAllModules\) && \(InpCFShowOnDashboard\|\|InpEnableAllModules", "CF"),
-    (34855, r"InpEnableRiskModel\|\|InpEnableAllModules\) && \(InpRMShowOnDashboard\|\|InpEnableAllModules", "RM"),
-    (34883, r"InpEnablePowerOf3\|\|InpEnableAllModules\) && \(InpP3ShowOnDashboard\|\|InpEnableAllModules", "P3"),
-    (34895, r"InpEnableSilverBullet\|\|InpEnableAllModules\) && \(InpSBShowOnDashboard\|\|InpEnableAllModules", "SB"),
-    (34912, r"InpEnableWyckoff\|\|InpEnableAllModules\) && \(InpWyckoffShowOnDashboard\|\|InpEnableAllModules", "WY"),
-    (34932, r"InpEnablePriceAction\|\|InpEnableAllModules\) && \(InpPAShowOnDashboard\|\|InpEnableAllModules", "PA"),
-    (34950, r"InpEnableMeanReversion\|\|InpEnableAllModules\) && \(InpMRShowOnDashboard\|\|InpEnableAllModules", "MR"),
+    (34823, r"InpEnableConfluence\|\|InpEnableAllModules\) && \(InpCFShowOnDashboard\|\|InpEnableAllModules", "CF"),
+    (34854, r"InpEnableRiskModel\|\|InpEnableAllModules\) && \(InpRMShowOnDashboard\|\|InpEnableAllModules", "RM"),
+    (34882, r"InpEnablePowerOf3\|\|InpEnableAllModules\) && \(InpP3ShowOnDashboard\|\|InpEnableAllModules", "P3"),
+    (34894, r"InpEnableSilverBullet\|\|InpEnableAllModules\) && \(InpSBShowOnDashboard\|\|InpEnableAllModules", "SB"),
+    (34911, r"InpEnableWyckoff\|\|InpEnableAllModules\) && \(InpWyckoffShowOnDashboard\|\|InpEnableAllModules", "WY"),
+    (34931, r"InpEnablePriceAction\|\|InpEnableAllModules\) && \(InpPAShowOnDashboard\|\|InpEnableAllModules", "PA"),
+    (34949, r"InpEnableMeanReversion\|\|InpEnableAllModules\) && \(InpMRShowOnDashboard\|\|InpEnableAllModules", "MR"),
 ]
 for cited, pat, name in GUARDS:
     check(re.search(pat, line_at(cited)) is not None,
@@ -665,7 +665,7 @@ TEST_ONLY = {
     16432: "the doc cites the age-bound banner, not the OBIsExpired call line",
     # the R:R message sits inside the TopDown veto ladder the doc describes as a
     # block, so it is pinned here but not cited verbatim
-    36175: "the doc describes the TopDown veto ladder as a block, not line by line",
+    36174: "the doc describes the TopDown veto ladder as a block, not line by line",
 }
 
 pin_total = 0

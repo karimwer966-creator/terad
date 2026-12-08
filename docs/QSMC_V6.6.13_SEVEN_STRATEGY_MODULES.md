@@ -354,8 +354,8 @@ Supporting anchors, all verified at `ebc43bc`:
 | `CalculateAITradeSetup` (def) — the only writer of `g_score` | L22267 |
 | `TheoreticalRiskMoney` (def) | L24552 |
 | `PA_ZoneAt` (def) | L27576 |
-| `TopDown_Evaluate` (def); its existing R:R gate | L35934; L36173–36035 |
-| `TopDown_Update` (def) | L36212 |
+| `TopDown_Evaluate` (def); its existing R:R gate | L35933; L36172–36035 |
+| `TopDown_Update` (def) | L36211 |
 | Module self-tests (SB / WY / PA / MR / CF / RM) | L25236 / L25795 / L26199 / L26739 / L27243 / L29366 |
 
 Every self-test exercises **pure cores with local values only**. None reads
@@ -410,13 +410,13 @@ it. All new content therefore goes into the **tooltip**, in this order:
 
 | Guard line | Block |
 |---|---|
-| L34824 | CF summary — **first**, ahead of the per-module detail |
-| L34855 | RM advisory |
-| L34883 | Power of 3 |
-| L34895 | Silver Bullet |
-| L34912 | Wyckoff |
-| L34932 | Price Action |
-| L34950 | Mean Reversion |
+| L34823 | CF summary — **first**, ahead of the per-module detail |
+| L34854 | RM advisory |
+| L34882 | Power of 3 |
+| L34894 | Silver Bullet |
+| L34911 | Wyckoff |
+| L34931 | Price Action |
+| L34949 | Mean Reversion |
 
 Each is guarded by its own `InpEnable… && Inp…ShowOnDashboard` pair, so with the
 switches off the tooltip is byte-identical to before this work.
@@ -470,7 +470,7 @@ mixed a body edge with a wick edge. `InpOBZoneBodyOnly` now makes that a choice,
 
 **C1 — three candle implementations coexist, and they disagree.**
 `AnalyzeClosedCandle` (def **L5800**), `AnalyzeCandleIntelligence` (decl L2821,
-def **L21387**) and `MTF_SniperEvaluateEntryTriggers` (decl L6928, def **L46316** —
+def **L21387**) and `MTF_SniperEvaluateEntryTriggers` (decl L6928, def **L46315** —
 the **C1 gate**)
 classify the same bar differently. With body/range `(95,100,90,95)` the C1 gate
 returns **TRUE** while the ACC label reads **DOJI**. **Pinned, not repaired** —
@@ -499,15 +499,15 @@ file**. They are therefore zeroed **locally inside `CF_Update`** (the MTF leg
 reads `g_htf_bias` directly and never calls `ScoreHTF()`), and the two existing
 functions are pinned byte-for-byte by the test suite.
 
-**C5 — `AUDIT-MR1`: two divergence helpers were dead code.** `IsFractalHigh` (def **L36341**),
-`IsFractalLow` (def **L36352**) and `FractalRightBars` (def **L25295**) had a declaration and a definition and **no caller**. Phase 5 wired them
+**C5 — `AUDIT-MR1`: two divergence helpers were dead code.** `IsFractalHigh` (def **L36340**),
+`IsFractalLow` (def **L36351**) and `FractalRightBars` (def **L25295**) had a declaration and a definition and **no caller**. Phase 5 wired them
 in rather than writing a fourth swing detector.
 
 **C6 — `AUDIT-RM1`: the named inputs do not exist.** See §3.7. Reused, not
 invented; the reported risk percentage is **1.50, not 1.0**.
 
 **C7 — `AUDIT-RM1`: a complete risk model already existed.**
-`MTF_SniperComputeTradeManagement` (decl L6929, def **L46469–46234**) already computes entry, a stop
+`MTF_SniperComputeTradeManagement` (decl L6929, def **L46468–46234**) already computes entry, a stop
 behind the zone or the opposing swing, a hard ATR cap that yields
 `SKIP_SL_MAX`, TP1/2/3 from the nearest opposing zone / HTF zone / D1-W1
 liquidity with 1R/2R/3R fallback, break-even, trailing and `rec_lot_size`. The
@@ -1372,7 +1372,7 @@ score itself is ever revisited.
 
 ### C1 — a textbook doji passes the entry gate as a pin bar
 
-The pin-bar branch of `MTF_SniperEvaluateEntryTriggers` (**L46316–46070**) reads
+The pin-bar branch of `MTF_SniperEvaluateEntryTriggers` (**L46315–46070**) reads
 `bull_pin=(lower_wick>=0.50*c_range && c_close>=c_open)`, and `c1_candle_inside`
 never consults the body. With the example from §8 — body/range `(95,100,90,95)`,
 i.e. body `0`, range `10`, lower wick `5` — the test passes **exactly at its
