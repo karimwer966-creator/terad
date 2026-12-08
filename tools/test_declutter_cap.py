@@ -141,6 +141,8 @@ CUT, FAMCALL, LEFTOVER  = 7691, 7694, 7705
 FAM_ZONE, FAM_STRUCT, FAM_OB, FAM_FVG  = 27257, 27275, 27289, 27322
 STRUCT_LABEL_CALL = 27277
 GUARD, OBS_HOOK, HOOK_PASS, HOOK_FAIL  = 14919, 14959, 14963, 14965
+# the F7 fix called the zone-intelligence self-test from one line below the
+# declutter hook; the pin stays on the declutter block itself
 ONCALC, SMART_CALL  = 15097, 15570
 DISPLAY_ALLOWS, VISUAL_POLICY  = 39675, 39686
 EXCESS_END, OLDEST_END = pinmap.C(SUITE, fn_end(EXCESS)), fn_end(OLDEST)

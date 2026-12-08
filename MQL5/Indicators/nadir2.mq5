@@ -15897,21 +15897,7 @@ AlertDispatcherClear();
          QSMC_InitPass(" Declutter cap self-test: PASS (11/11)");
       else
          Print(">>> ",QSMC_VERSION_TEXT," Declutter cap self-test: FAIL - ",mtee_fail);
-      // v6.6.26: the zone-intelligence engine runs on the host at init. It is
-      // PURE (no object, no order, no global): the two things that can go
-      // wrong silently are arithmetic and a session-id mismatch, and both are
-      // cheaper to catch here than on a chart.
-      {
-         string zni_fail="";
-         if(!ZNI_HostSessionIdsAgree())
-            zni_fail="ZNI-0 the engine's #define ZNI_SESS_* ids disagree with ENUM_PMI_SESSION";
-         else if(!ZNI_SelfTest(zni_fail))
-            ;
-         if(zni_fail=="")
-            QSMC_InitPass(" Zone intelligence self-test: PASS (host ids + engine)");
-         else
-            Print(">>> ",QSMC_VERSION_TEXT," Zone intelligence self-test: FAIL - ",zni_fail);
-      }
+      ZNI_InitSelfTest();
    }
    if(InpUseZRE)
    {
@@ -46697,6 +46683,7 @@ bool ZNI_ProfileValid();
 
 // The drawing half: called by DrawQuantumDashboard(), which is defined ABOVE
 // this point in the body, so all four are declared before their first call.
+void   ZNI_InitSelfTest();
 void   ZNI_Update(const int total,const double &c[]);
 void   ZNI_AppendRows(string &L[],color &C[],int &ln,const int cap);
 bool   ZNI_HostSessionIdsAgree();
@@ -46731,6 +46718,21 @@ bool   ZNI_HostSessionIdsAgree();
 // alert, no order. The Core lifecycle remains the sole execution authority,
 // and nothing in this section can authorize an entry.
 //====================================================================
+
+// The engine self-test, run once at init. PURE: no object, no order, no global.
+// Split out of OnInit() so the init path stays one call per module.
+void ZNI_InitSelfTest()
+{
+   string zni_fail="";
+   if(!ZNI_HostSessionIdsAgree())
+      zni_fail="ZNI-0 the engine's #define ZNI_SESS_* ids disagree with ENUM_PMI_SESSION";
+   else
+      ZNI_SelfTest(zni_fail);
+   if(zni_fail=="")
+      QSMC_InitPass(" Zone intelligence self-test: PASS (engine arithmetic + host session ids)");
+   else
+      Print(">>> ",QSMC_VERSION_TEXT," Zone intelligence self-test: FAIL - ",zni_fail);
+}
 
 #define ZNI_DRAW_LIMIT 64          // recorded drawn areas (bounded, no growth)
 
