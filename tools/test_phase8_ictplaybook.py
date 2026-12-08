@@ -654,8 +654,10 @@ check("if((InpEnableIctPlaybook||InpEnableAllModules) && (InpA2ShowOnDashboard||
       "C the A2 rows need BOTH the module switch and the dashboard switch")
 check("A2_RowText(g_a2_p" in dash_seg, "C five rows, one per playbook")
 check(dash_seg.count("A2_RowText(g_a2_p") == 5, "C exactly five playbook rows are appended")
-check("if(ln>11) ln=11;" in TEXT and "string lines[11]; color cols[11]; int ln=0;" in TEXT,
-      "C the 11-row card contract is untouched")
+# v6.6.26: one card with a bounded budget applied last, instead of an 11-row array.
+check("int max_rows=(int)MathMax(3,MathMin(SCN_DASH_MAX_ROWS-1,InpDashboardMaxRows));" in TEXT
+      and "string lines[SCN_DASH_MAX_ROWS]; color cols[SCN_DASH_MAX_ROWS]; int ln=0;" in TEXT,
+      "C the card's row-budget contract is untouched")
 
 # Journal: only MET rows, only under the existing InpLogLifecycleTransitions.
 upd = body_of("void A2_Update(const int closed)", "C A2_Update (definition)")
@@ -669,7 +671,7 @@ check(upd.count(".met) LogLifecycle") == 5, "C every logged row is a MET row")
 # D. NOTHING EXISTING WAS MODIFIED (pure function of the file)
 # =====================================================================
 code_only = strip_comments(TEXT)
-check(TEXT.count('#property version   "6.625"') == 1, "D the version property is 6.625 (v6.6.25 missed-trade fixes release)")
+check(TEXT.count('#property version   "6.626"') == 1, "D the version property is 6.626 (v6.6.26 zone-intelligence release)")
 check(len(re.findall(r'(?m)^#property indicator_buffers\s+27\b', TEXT)) == 1,
       "D indicator_buffers is 27 (21 shipped + 5 classification v6.6.21 + 1 chain kind v6.6.25)")
 check(len(re.findall(r'(?m)^#property indicator_plots\s+7\b', TEXT)) == 1,

@@ -51,61 +51,61 @@ its shadow global).
 |---|---|---|---|---|---|---|
 | 1 | `InpDisplacementATR` | **0.9** | 1.5 | `:839` | 14 in 7 functions | the displacement test itself — including whether a break is *labelled* MSS/BOS |
 | 2 | `InpFVGMinSizeATR` | **0.2** | 0.3 | `:869` | 1 | minimum FVG height for an FVG to count as a causal zone |
-| 3 | `InpRetestTimeoutBars` | **40** | 25 | `:1430` | 6 in 6 functions | how many bars a setup stays alive waiting for its retest |
-| 4 | `InpRetestMaxDistanceATR` | **4.0** | 2.5 | `:1431` | 7 in 2 functions | how far price may travel into the zone and still count as a retest |
-| 5 | `InpRequireMSSAfterSweep` | **false** | true | `:1508` | 6 in 5 functions | whether the structure anchor after a sweep must be an MSS specifically |
-| 6 | `InpMaxStopATR` | **4.0** | 3.0 | `:1514` | 16 in 7 functions (via `g_cfgMaxStopATR`) | maximum stop distance; also reused by ZRE |
-| 7 | `InpCausalDisplacementBodyATR` | **0.35** | 0.50 | `:1521` | 12 in 5 functions (via `g_cfgCausalDispBodyATR`) | minimum impulse-candle body for a causal OB/FVG binding |
+| 3 | `InpRetestTimeoutBars` | **40** | 25 | `:1432` | 6 in 6 functions | how many bars a setup stays alive waiting for its retest |
+| 4 | `InpRetestMaxDistanceATR` | **4.0** | 2.5 | `:1433` | 7 in 2 functions | how far price may travel into the zone and still count as a retest |
+| 5 | `InpRequireMSSAfterSweep` | **false** | true | `:1510` | 6 in 5 functions | whether the structure anchor after a sweep must be an MSS specifically |
+| 6 | `InpMaxStopATR` | **4.0** | 3.0 | `:1516` | 16 in 7 functions (via `g_cfgMaxStopATR`) | maximum stop distance; also reused by ZRE |
+| 7 | `InpCausalDisplacementBodyATR` | **0.35** | 0.50 | `:1523` | 12 in 5 functions (via `g_cfgCausalDispBodyATR`) | minimum impulse-candle body for a causal OB/FVG binding |
 
 ### Where each one actually bites
 
 **1. `InpDisplacementATR = 0.9`** — this is the one with the widest reach. It is
-not only a leg filter; at `:25416` and `:25452` inside `DetectStructure()` it
+not only a leg filter; at `:25418` and `:25454` inside `DetectStructure()` it
 decides the `displacement` flag on the break itself:
 
 ```
-if(atr>0.0 && body>=atr*InpDisplacementATR) displacement=true;   // :25416 bullish, :25452 bearish
+if(atr>0.0 && body>=atr*InpDisplacementATR) displacement=true;   // :25418 bullish, :25454 bearish
 ```
 
 so lowering it changes **which breaks get the MSS/BOS label at all**, before any
-gate is consulted. Other readers: `ValidateDisplacementLeg()` `:20286,:20293`,
-`ValidateContinuationLeg()` `:17722,:17724,:17733,:17737`, `TopDown_Evaluate()`
-`:17500,:17529,:17531`, `MergeSweepCandidates()` `:4085`, `SignalGateLegDiagLine()`
-`:15781` (diagnostic text, not a gate), `OnInit` validation.
+gate is consulted. Other readers: `ValidateDisplacementLeg()` `:20288,:20295`,
+`ValidateContinuationLeg()` `:17724,:17726,:17735,:17739`, `TopDown_Evaluate()`
+`:17502,:17531,:17533`, `MergeSweepCandidates()` `:4087`, `SignalGateLegDiagLine()`
+`:15783` (diagnostic text, not a gate), `OnInit` validation.
 
 The refusal-log line this produces is the one to read in a replay:
 `net 0.74/1.12 <REQ (InpDisplacementATR=0.90)` — a real example is in
 `docs/demo_readiness_audit_v6.6.16.md`.
 
-**2. `InpFVGMinSizeATR = 0.2`** — single site, `TryDetectFVGAt()` `:25828`:
+**2. `InpFVGMinSizeATR = 0.2`** — single site, `TryDetectFVGAt()` `:25830`:
 `if(size<atr*InpFVGMinSizeATR) return false;`. Narrow and unambiguous.
 
-**3. `InpRetestTimeoutBars = 40`** — `ManageSetupLifecycle()` `:23304`
+**3. `InpRetestTimeoutBars = 40`** — `ManageSetupLifecycle()` `:23306`
 (`age>InpRetestTimeoutBars` → `STATE_EXPIRED`), the expiry computation at
-`:21750`, plus `PMI_BuildSequence()`, `QSMC_ApplyExecClassification()`,
+`:21752`, plus `PMI_BuildSequence()`, `QSMC_ApplyExecClassification()`,
 `TacticalAuthorityDecide()`, `TacticalAuthorityGate()`.
 
-**4. `InpRetestMaxDistanceATR = 4.0`** — `ManageSetupLifecycle()` `:23327-23328`:
+**4. `InpRetestMaxDistanceATR = 4.0`** — `ManageSetupLifecycle()` `:23329-23328`:
 `(zone_top - low[closed]) <= InpRetestMaxDistanceATR*atr` is one of the three
 conditions for `retest=true`. `<=0` disables the test.
 
 **5. `InpRequireMSSAfterSweep = false`** — two different effects:
-- `ResolveCoreCausalPath()` / `SelectBestStructureAnchor()` `:18967,:18969` —
+- `ResolveCoreCausalPath()` / `SelectBestStructureAnchor()` `:18969,:18971` —
   with it `true`, only an MSS may anchor the path after a sweep;
-- `CorePathTryBuild()` `:5494` — `(InpRequireMSSAfterSweep && st.type!=CE_MSS)`
+- `CorePathTryBuild()` `:5496` — `(InpRequireMSSAfterSweep && st.type!=CE_MSS)`
   rejects a non-MSS anchor;
-- `CorePathTryBuildContinuation()` `:5451` — the CONTINUATION path returns
+- `CorePathTryBuildContinuation()` `:5453` — the CONTINUATION path returns
   `false` immediately if it is `true`.
 
 **This input is load-bearing for the v6.6.25 CONTINUATION feature.** Setting it
 back to `true` silently kills every sweep-less chain **and produces no log line
-saying so** — `:5451` returns before any `why` is set. That interaction is the
+saying so** — `:5453` returns before any `why` is set. That interaction is the
 single most dangerous combination in this table and no gate currently asserts it.
 
-**6. `InpMaxStopATR = 4.0`** — shadowed to `g_cfgMaxStopATR` at `:15295`,
-auto-healed to `4.0` if `<=0` at `:15302`, name-validated at `:15357`. Consumed
+**6. `InpMaxStopATR = 4.0`** — shadowed to `g_cfgMaxStopATR` at `:15297`,
+auto-healed to `4.0` if `<=0` at `:15304`, name-validated at `:15359`. Consumed
 by `CalculateAITradeSetup()`, `ScenarioEvaluateGeometry()`, `SigLog_FillZRE()`,
-`ZRE_ParamsFromInputs()` and `EffMaxStopATR()` `:20368`:
+`ZRE_ParamsFromInputs()` and `EffMaxStopATR()` `:20370`:
 
 ```
 double EffMaxStopATR()
@@ -118,9 +118,9 @@ so under `InpGateProfile=QSMC_GATE_PRACTICAL` the CORE path is really bounded by
 asymmetry is real and undocumented elsewhere.
 
 **7. `InpCausalDisplacementBodyATR = 0.35`** — shadowed to
-`g_cfgCausalDispBodyATR` at `:15297`, healed to `0.35` at `:15304`, validated at
-`:15362`. Read by `ValidateDisplacementLeg()`, `ValidateCausalFVGAsOf()`,
-`TryDetectFVGAt()` `:25833,:25834`, `MergeSweepCandidates()` `:4087`.
+`g_cfgCausalDispBodyATR` at `:15299`, healed to `0.35` at `:15306`, validated at
+`:15364`. Read by `ValidateDisplacementLeg()`, `ValidateCausalFVGAsOf()`,
+`TryDetectFVGAt()` `:25835,:25836`, `MergeSweepCandidates()` `:4089`.
 
 Note the relationship between #1 and #7: a leg needs a **net** move of
 `0.9 × ATR` but only a **single body** of `0.35 × ATR`. The reversal leg asks
@@ -206,9 +206,9 @@ downstream.
 
 | | |
 |---|---|
-| `InpRequireMSSAfterSweep=true` silently disables CONTINUATION | `:5451` returns before setting `why`. No log line. **No gate asserts this.** |
-| `InpMaxStopATR` is not the CORE ceiling under `QSMC_GATE_PRACTICAL` | `EffMaxStopATR()` `:20368` raises it to 6.0; ZRE still reads the raw value |
-| `InpDisplacementATR` changes the MSS/BOS label, not just a filter | `:25416`, `:25452` inside `DetectStructure()` |
+| `InpRequireMSSAfterSweep=true` silently disables CONTINUATION | `:5453` returns before setting `why`. No log line. **No gate asserts this.** |
+| `InpMaxStopATR` is not the CORE ceiling under `QSMC_GATE_PRACTICAL` | `EffMaxStopATR()` `:20370` raises it to 6.0; ZRE still reads the raw value |
+| `InpDisplacementATR` changes the MSS/BOS label, not just a filter | `:25418`, `:25454` inside `DetectStructure()` |
 | `0` disables, it does not mean "zero" | `InpRetestMaxDistanceATR<=0` skips the distance test; `g_cfgMaxStopATR<=0` is auto-healed to 4.0 |
 | The gate profile banner is the only place a relaxation is announced | `PrintGateProfileBanner()` — *"a relaxation the operator cannot read is a silent one"* |
 

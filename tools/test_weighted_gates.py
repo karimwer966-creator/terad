@@ -171,7 +171,7 @@ for name, ln in sorted(GL.items(), key=lambda kv: kv[1]):
           "got %d" % decls)
 check("never for evidence" in line_at(4716),
       "B the veto flag's comment states it is only ever data/spread/news",
-      "L4716 is %r" % line_at(4716).strip()[:80])
+      "L4718 is %r" % line_at(4716).strip()[:80])
 check("Written only by WeightedGateAllows()" in body(4712, 4713),
       "B the ownership comment names the single writer")
 
@@ -272,10 +272,10 @@ check("double maxd=InpAlertMaxDistanceATR;" in RB
       "fallback, not a new distance rule")
 check("g_wgate_score=got;" in line_at(41630),
       "D the weighted total is published for display at L%d" % 41630,
-      "L41630 is %r" % line_at(41630).strip()[:70])
+      "L41985 is %r" % line_at(41630).strip()[:70])
 check("if(got<InpWGMinScore)" in line_at(41631),
       "D the minimum-score decision is at L%d" % 41631,
-      "L41631 is %r" % line_at(41631).strip()[:70])
+      "L41986 is %r" % line_at(41631).strip()[:70])
 low = body(41631, 41637)
 check("below InpWGMinScore " in low and '"- WAIT";' in low.replace("\n", "")
       or "- WAIT" in low,
@@ -414,8 +414,8 @@ INCS = re.findall(r"(?m)^#include\s+<([^>]+)>", TEXT)
 check(INCS == ["QSMC/QSMC_Root.mqh", "QSMC/QSMC_LiquidityValue.mqh",
                "QSMC/QSMC_UnifiedDecision.mqh", "QSMC/QSMC_IncidentSafety.mqh",
                "QSMC/QSMC_SignalRegistry.mqh", "QSMC/QSMC_ChartLayers.mqh",
-               "QSMC/QSMC_InstanceIdentity.mqh", "QSMC/QSMC_InputFingerprint.mqh"],
-      "G exactly the eight declared includes, in order (v6.6.22 added "
+               "QSMC/QSMC_ZoneIntel.mqh", "QSMC/QSMC_InstanceIdentity.mqh", "QSMC/QSMC_InputFingerprint.mqh"],
+      "G exactly the nine declared includes, in order (v6.6.22 added "
       "SignalRegistry and ChartLayers)", str(INCS))
 check(len(re.findall(r"(?m)^#property indicator_buffers", TEXT)) == 1,
       "G no buffers added, so no existing plot index moved (the EA reads 7-12)")
@@ -429,7 +429,7 @@ for phrase in ("## 11.4 AUDIT-GS1", "WeightedGateAllows()", "InpUseWeightedGates
                "confluence count, not a probability",
                "tools/test_weighted_gates.py", "CI step 33", "583"):
     check(phrase in DOCX, "H the doc states %r" % phrase)
-check("L40455" in DOCX, "H the doc cites the gate's definition line (L40455)")
+check("L40810" in DOCX, "H the doc cites the gate's definition line (L40810)")
 check("L862" in DOCX, "H the doc cites the flag's declaration line (L862)")
 check(re.search(r"run: python3 tools/test_weighted_gates\.py", WFX),
       "H CI runs tools/test_weighted_gates.py")

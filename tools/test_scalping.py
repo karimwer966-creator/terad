@@ -479,8 +479,8 @@ INCS = re.findall(r"(?m)^#include\s+<([^>]+)>", TEXT)
 check(INCS == ["QSMC/QSMC_Root.mqh", "QSMC/QSMC_LiquidityValue.mqh",
                "QSMC/QSMC_UnifiedDecision.mqh", "QSMC/QSMC_IncidentSafety.mqh",
                "QSMC/QSMC_SignalRegistry.mqh", "QSMC/QSMC_ChartLayers.mqh",
-               "QSMC/QSMC_InstanceIdentity.mqh", "QSMC/QSMC_InputFingerprint.mqh"],
-      "J exactly the eight declared includes, in order (v6.6.22 added "
+               "QSMC/QSMC_ZoneIntel.mqh", "QSMC/QSMC_InstanceIdentity.mqh", "QSMC/QSMC_InputFingerprint.mqh"],
+      "J exactly the nine declared includes, in order (v6.6.22 added "
       "SignalRegistry and ChartLayers)", "got %r" % (INCS,))
 check(len(re.findall(r"(?m)^#property indicator_buffers", TEXT)) == 1,
       "J no buffers added, so no plot index moved (the EA reads 7-12)")
@@ -495,7 +495,7 @@ for phrase in ("## 11.5 AUDIT-SC1", "InpEnableScalping", "SCALP_", "MOM", "EDGE"
                "confluence count, not a probability", "tools/test_scalping.py",
                "CI step 34", "583", "QSMC_PRESET_SCALPER"):
     check(phrase in DOCX, "K the doc states %r" % phrase)
-check("L5982" in DOCX, "K the doc cites SCALP_Update's definition line (L5982)")
+check("L5984" in DOCX, "K the doc cites SCALP_Update's definition line (L5984)")
 check("L873" in DOCX, "K the doc cites the overlay flag's line (L873)")
 check(re.search(r"run: python3 tools/test_scalping\.py", WFX),
       "K CI runs tools/test_scalping.py")

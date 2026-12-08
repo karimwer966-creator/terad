@@ -59,7 +59,7 @@ stale by construction — a frozen log cannot be re-run:
 | Claim inside this folder | True then | True now |
 |---|---|---|
 | `fingerprint-fix/NOTE.md` — "43 files `tools/test_*.py`" | yes | no — the tree holds 87 `test_*.py` (including the gate that checks this table) and 6 `check_*.py` |
-| `fingerprint-fix/test_instance_identity.log` — "manifest: 576 inputs" | yes | no — `tools/test_instance_identity.py` reports **611** today |
+| `fingerprint-fix/test_instance_identity.log` — "manifest: 576 inputs" | yes | no — `tools/test_instance_identity.py` reports **617** today (611 at v6.6.25 + the six v6.6.26 zone-intelligence switches) |
 | `static_check.log` — header 98,805 bytes | yes | no — 105,006 bytes today |
 | `47 checks; failures: []` | yes, on 2026-11-01 | **not a statement about the current tree.** The current count is whatever `tools/*.py` returns when you run it. |
 

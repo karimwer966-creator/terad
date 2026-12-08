@@ -420,7 +420,7 @@ check("indicator_buffers 27" in DOC_FLAT or "indicator_buffers` 27" in DOC_FLAT,
 _VERSION_TEXT = re.search(r'QSMC_VERSION_TEXT\s+"(v[\d.]+)"', RAW)
 _PROP = re.search(r'#property version\s+"([\d.]+)"', RAW)
 check(_VERSION_TEXT is not None and _VERSION_TEXT.group(1) == "v6.6.26",
-      "D QSMC_VERSION_TEXT is v6.6.25 (v6.6.25 missed-trade fixes release); AUDIT-G1's "
+      "D QSMC_VERSION_TEXT is v6.6.26 (v6.6.26 zone-intelligence release); AUDIT-G1's "
       "one-triple rule still holds",
       str(_VERSION_TEXT.group(1) if _VERSION_TEXT else None))
 check(_PROP is not None and _PROP.group(1) == "6.626",

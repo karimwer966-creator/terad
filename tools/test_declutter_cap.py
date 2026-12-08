@@ -412,18 +412,19 @@ INCS = re.findall(r"(?m)^#include\s+<([^>]+)>", TEXT)
 check(INCS == ["QSMC/QSMC_Root.mqh", "QSMC/QSMC_LiquidityValue.mqh",
                "QSMC/QSMC_UnifiedDecision.mqh", "QSMC/QSMC_IncidentSafety.mqh",
                "QSMC/QSMC_SignalRegistry.mqh", "QSMC/QSMC_ChartLayers.mqh",
-               "QSMC/QSMC_InstanceIdentity.mqh", "QSMC/QSMC_InputFingerprint.mqh"],
-      "J exactly the eight declared includes, in order (v6.6.22 added "
+               "QSMC/QSMC_ZoneIntel.mqh", "QSMC/QSMC_InstanceIdentity.mqh", "QSMC/QSMC_InputFingerprint.mqh"],
+      "J exactly the nine declared includes, in order (v6.6.22 added "
       "SignalRegistry and ChartLayers)", "got %r" % (INCS,))
-check(TEXT.count("ObjectsDeleteAll(") == 41,
-      "J ObjectsDeleteAll( is at 41: 50 before the purge, minus the 9 calls that lived in dead code, "
+check(TEXT.count("ObjectsDeleteAll(") == 44,
+      "J ObjectsDeleteAll( is at 44: 41 at v6.6.25 plus three v6.6.26 sweeps (the retired grouped-card family, "
+      "the ZNI bands and the ZNI section's own cleanup), "
       "the two comments that name the old API so the next reader knows what changed",
       "got %d" % TEXT.count("ObjectsDeleteAll("))
 check(TEXT.count("DrawTextLabel(") == 32, "J DrawTextLabel( is untouched at 32",
       "got %d" % TEXT.count("DrawTextLabel("))
 check(TEXT.count("OBJ_HLINE") == 6, "J OBJ_HLINE is untouched at 6",
       "got %d" % TEXT.count("OBJ_HLINE"))
-check(TEXT.count("ObjectCreate(") == 16, "J ObjectCreate( fell 24 -> 16 with the dead renderers",
+check(TEXT.count("ObjectCreate(") == 17, "J ObjectCreate( fell 24 -> 17: dead renderers out, one ranked-band site in",
       "got %d" % TEXT.count("ObjectCreate("))
 check(TEXT.count("PA_ZoneAt(") == 11, "J PA_ZoneAt( is untouched at 11",
       "got %d" % TEXT.count("PA_ZoneAt("))
@@ -455,9 +456,9 @@ for phrase in ("## 11.7 AUDIT-D1", "InpMaxChartObjects", "QSMC_DeclutterExcess",
                "tools/test_declutter_cap.py", "CI step 36", "583",
                "one object over the cap", "never pruned"):
     check(phrase in DOCX, "K the doc states %r" % phrase)
-check("L7670" in DOCX, "K the doc cites SmartObjectCleanup's definition line (L7670)")
-check("L7539" in DOCX, "K the doc cites the excess core's line (L7539)")
-check("L7679" in DOCX, "K the doc cites the cap value's line (L7679)")
+check("L7672" in DOCX, "K the doc cites SmartObjectCleanup's definition line (L7672)")
+check("L7541" in DOCX, "K the doc cites the excess core's line (L7541)")
+check("L7681" in DOCX, "K the doc cites the cap value's line (L7681)")
 check("L1285" in DOCX, "K the doc cites the cap input's line (L1285)")
 check(re.search(r"run: python3 tools/test_declutter_cap\.py", WFX),
       "K CI runs tools/test_declutter_cap.py")
