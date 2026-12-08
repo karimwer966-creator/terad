@@ -10,8 +10,8 @@ WHAT THIS PROVES
    confluence-by-kind, the score parts, the seven death rules, the rank order,
    the erase decision and the merge arithmetic. A dead area must come back with
    dead=true AND a reason, because that reason is what the eraser uses.
-2. LINT. The header is held to the same MQL5 dialect rules as the rest of the
-   layer (tools/qats_native.mql5_lint, D1-D15).
+2. LINT. The header is held to the same MQL5 dialect rules (D1-D15) as the rest
+   of the layer, through the lint of tools/qats_native.py.
 3. HOST WIRING. nadir2.mq5 must actually drain the engine: harvest, fill the
    context, rank, draw the ranked bands, erase the retired ones, and print the
    rows. These are transcription contracts on the real source - the point is
