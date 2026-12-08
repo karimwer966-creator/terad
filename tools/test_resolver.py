@@ -199,8 +199,8 @@ for name, ln in sorted(GL.items(), key=lambda kv: kv[1]):
     check(decls == 1, "B %s has exactly one global declaration" % name,
           "got %d" % decls)
 check("1 BUY, -1 SELL, 0 WAIT, 2 CONFLICT-WAIT" in line_at(4468),
-      "B the verdict encoding is documented where it is declared (L4468)",
-      "L4468 is %r" % line_at(4468).strip()[:90])
+      "B the verdict encoding is documented where it is declared (L4470)",
+      "L4470 is %r" % line_at(4468).strip()[:90])
 check("g_final_score" not in TEXT,
       "B no g_final_score exists: the resolver score cannot collide as a "
       "substring with the pre-existing final_score the phase suites count",
@@ -399,7 +399,7 @@ check(re.search(r"^input int\s+InpRXNMinConfirmedScore\s*=\s*68;", TEXT, re.M),
       "G InpRXNMinConfirmedScore is still 68 (the resolver adds a verdict, it "
       "does not loosen a gate)")
 check(re.search(r"^input ENUM_QSMC_GATE_PROFILE InpGateProfile = QSMC_GATE_STRICT;", TEXT, re.M),
-      "G InpGateProfile still defaults to QSMC_GATE_STRICT (L1343)")
+      "G InpGateProfile still defaults to QSMC_GATE_STRICT (L1345)")
 check(re.search(r"^input int\s+InpAlertCooldownBars\s*=\s*5;", TEXT, re.M),
       "G InpAlertCooldownBars is still 5")
 check(re.search(r"^input int\s+InpCFMinDisplayScore\s*=\s*60;", TEXT, re.M),
@@ -437,9 +437,9 @@ INCS = re.findall(r"(?m)^#include\s+<([^>]+)>", TEXT)
 check(INCS == ["QSMC/QSMC_Root.mqh", "QSMC/QSMC_LiquidityValue.mqh",
                "QSMC/QSMC_UnifiedDecision.mqh", "QSMC/QSMC_IncidentSafety.mqh",
                "QSMC/QSMC_SignalRegistry.mqh", "QSMC/QSMC_ChartLayers.mqh",
-               "QSMC/QSMC_InstanceIdentity.mqh", "QSMC/QSMC_InputFingerprint.mqh"]
+               "QSMC/QSMC_ZoneIntel.mqh", "QSMC/QSMC_InstanceIdentity.mqh", "QSMC/QSMC_InputFingerprint.mqh"]
       and TEXT.count("#include <QSMC/QSMC_Root.mqh>") == 1,
-      "G exactly the eight declared includes, in order, with the root first and "
+      "G exactly the nine declared includes, in order, with the root first and "
       "declared once (L%d): no duplicated logic (v6.6.22 added SignalRegistry "
       "and ChartLayers)" % (LINES.index("#include <QSMC/QSMC_Root.mqh>") + 1),
       str(INCS))
@@ -455,7 +455,7 @@ for phrase in ("## 11.3 AUDIT-RS1", "ResolveFinalSignal()", "InpUseFinalResolver
     check(phrase in DOCX, "H the doc states %r" % phrase)
 check("L852" in DOCX and "L860" in DOCX,
       "H the doc cites the resolver's input block (L852-L860)")
-check("L5823" in DOCX, "H the doc cites the resolver's definition line (L5823)")
+check("L5825" in DOCX, "H the doc cites the resolver's definition line (L5825)")
 check(re.search(r"run: python3 tools/test_resolver\.py", WFX),
       "H CI runs tools/test_resolver.py")
 check(WFX.count("- name: ") >= 37,

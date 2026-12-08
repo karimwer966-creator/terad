@@ -820,7 +820,7 @@ B/C HIGH — every extra gate multiplied the miss rate, and a candidate that fai
 one weak leg was indistinguishable from one with no evidence at all, because the
 reason was never written down anywhere the operator could read.
 
-**What.** `WeightedGateAllows()` (**L40811**, inputs **L861–L871**, flag
+**What.** `WeightedGateAllows()` (**L40810**, inputs **L861–L871**, flag
 `InpUseWeightedGates` at **L862**) is called from the dispatcher's selection loop.
 It tests the vetoes that must never be traded away **first**, and returns
 immediately with a `HARD VETO: …` reason:
@@ -1028,7 +1028,7 @@ sandbox — so every claim above is a claim about the source text, measured.
 
 **The defect.** Phase 1 item D was reported as *chart clutter*. Reading the code,
 the drawing side is already disciplined: `DrawTextLabel` routes through
-`QSMC_DisplayAllowsObject()` (**L40572**) and `QSMC_InVisualDistance()`, every
+`QSMC_DisplayAllowsObject()` (**L40571**) and `QSMC_InVisualDistance()`, every
 family is capped at draw time (`InpMaxZonesShown`, `InpMaxStructureShown`,
 `InpMaxFVGShown`, `InpMaxStrongOB`), and `PrepareDynamicRedraw()` rebuilds the
 dynamic families each new bar. The real defect was in the object cap inside
@@ -1203,11 +1203,11 @@ the one thing that was not.
 **Already sound — checked, not assumed.** The data path is hardened and stays that
 way: `CopyBuffer` results are compared against the requested count, retried a
 bounded number of times and otherwise invalidated to `EMPTY_VALUE` rather than left
-stale (**L15479–16283**, **L23510–24820**, **L43361–45328**); every indicator handle
+stale (**L15479–16283**, **L23510–24820**, **L43360–45328**); every indicator handle
 is tested against `INVALID_HANDLE` at init (**L14884–15553**, **L14898**,
 **L14918–15587**); the dispatcher's distance limit is sanitised
-(`MathIsValidNumber`, **L41864**); the cooldown is clamped into `0…10000`
-(**L41686**), so a negative input cannot mute a channel forever; and the
+(`MathIsValidNumber`, **L41863**); the cooldown is clamped into `0…10000`
+(**L41685**), so a negative input cannot mute a channel forever; and the
 one-directional-alert-per-closed-bar rule is deliberate and documented at
 **L23455**. Nothing in this list was changed.
 
@@ -1217,14 +1217,14 @@ functions and **threw the answer away**:
 | Path | Before | Consequence |
 |---|---|---|
 | quant events | `SendNotification(pm);` and `if(sound) PlaySound("alert.wav");` | a terminal with no MetaQuotes ID, or a chart whose `Sounds/` folder lacks `alert.wav`, produced *silence* — indistinguishable from "no setup" |
-| primary dispatcher | `if(push) SendNotification(message);` and `if(sound) PlaySound("alert.wav");` | the same, on the path that also consumes the bar's one-alert claim first (**L41986**), so the alert was gone for that bar with no trace |
+| primary dispatcher | `if(push) SendNotification(message);` and `if(sound) PlaySound("alert.wav");` | the same, on the path that also consumes the bar's one-alert claim first (**L41985**), so the alert was gone for that bar with no trace |
 
 That is the same class of failure as defect F: the system knew something the
 operator needed and did not say it. `Alert()` is `void` in MQL5, so the popup has
 no answer to consume and its call is left as a plain call — wrapping it in a
 condition would not compile, and the contract suite asserts that nobody tries.
 
-**The fix.** Two zero-line-delta edits (**L23464–24771**, **L41993–43884**): the
+**The fix.** Two zero-line-delta edits (**L23464–24771**, **L41992–43884**): the
 return value is consumed, and a refusal prints one diagnostic line. No new input —
 the diagnostics ride on switches that already existed (`InpDebugLog` for the quant
 path, `InpAlertDispatcherLog` for the dispatcher), so the file still declares
@@ -1422,7 +1422,7 @@ with `[ \t]+` because it was spanning newlines and matching 519 of 583 lines.
 | `InpScalpShowOnDashboard` | L913 | "add the advisory line to the tooltip" | no scalping row exists in the tooltip |
 | `InpDockDashboard` | L1295 | legacy | nothing (label already said so) |
 | `InpPanelsStartCollapsed` | L1300 | legacy | nothing (label already said so) |
-| `InpShowGateAudit` | L1364 | "dashboard: per-gate survival + top blocker" | `SignalGateAuditLine()` is only **printed**, at L15746, gated by `InpGateAuditLogEveryBars`; `GateAuditTopBlocker()` also feeds the idle note at L42077. No dashboard row. |
+| `InpShowGateAudit` | L1364 | "dashboard: per-gate survival + top blocker" | `SignalGateAuditLine()` is only **printed**, at L15746, gated by `InpGateAuditLogEveryBars`; `GateAuditTopBlocker()` also feeds the idle note at L42076. No dashboard row. |
 | `InpAlertOnEntryPreview` | L1381 | legacy | nothing (label already said so) |
 | `InpShowEntryQualityPanel` | L1544 | "Show STRUCTURAL/CONTEXT/EXECUTION/GEOMETRY rows" | those rows are not built |
 
@@ -1715,9 +1715,9 @@ building a second SL/TP model beside `MTF_SniperComputeTradeManagement`.
 
 ## 15. AUDIT-NS1 (2026-12-02): the news filter fails closed
 
-`MTF_SniperIsNewsBlackout()` is now defined at **L46170** and delegates its
-verdict to the pure, host-executed helpers `SNIPER_NewsInWindow()` (L46156) and
-`SNIPER_NewsDecide()` (`L46156`). The three fail-open answers the old
+`MTF_SniperIsNewsBlackout()` is now defined at **L46169** and delegates its
+verdict to the pure, host-executed helpers `SNIPER_NewsInWindow()` (L46155) and
+`SNIPER_NewsDecide()` (`L46155`). The three fail-open answers the old
 body gave - `g_is_backtest`, an empty or unsynced calendar, and an unreadable
 event - are now `SNIPER_NEWS_UNAVAILABLE`, which blocks entries. See
 `docs/AUDIT_2026-12-02.md` finding NS1 and `tools/test_news_failclosed.py`.

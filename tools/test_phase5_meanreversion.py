@@ -656,8 +656,10 @@ check("if((InpEnableMeanReversion||InpEnableAllModules) && (InpMRShowOnDashboard
 check('string mr_dir=(g_mr_dir>0?"BUY":(g_mr_dir<0?"SELL":"none"));' in dash_seg,
       "C a side is printed only when a direction is actually resolved")
 check("not a win rate" in dash_seg, "C the score is labelled a confluence count, not a win rate")
-check("if(ln>11) ln=11;" in TEXT and "string lines[11]; color cols[11]; int ln=0;" in TEXT,
-      "C the 11-row card contract is untouched")
+# v6.6.26: one card with a bounded budget applied last, instead of an 11-row array.
+check("int max_rows=(int)MathMax(3,MathMin(SCN_DASH_MAX_ROWS-1,InpDashboardMaxRows));" in TEXT
+      and "string lines[SCN_DASH_MAX_ROWS]; color cols[SCN_DASH_MAX_ROWS]; int ln=0;" in TEXT,
+      "C the card's row-budget contract is untouched")
 
 # =====================================================================
 # D. NOTHING EXISTING WAS MODIFIED
@@ -701,8 +703,8 @@ check(code_only.count("int closed=ArraySize(g_buf_c)-2;") == 2,
       "lived in a dead function deleted in doc 11.14)")
 check(code_only.count("int closed=g_rates_total-2;") == 8,
       "D all 8 replay-path closed-bar sites are unchanged")
-check(TEXT.count('#property version   "6.625"') == 1, "D the version property is 6.625 (v6.6.25 missed-trade fixes release)")
-check(TEXT.count('"v6.6.25"') >= 1, "D the version text is v6.6.25 (v6.6.25 missed-trade fixes release)")
+check(TEXT.count('#property version   "6.626"') == 1, "D the version property is 6.626 (v6.6.26 zone-intelligence release)")
+check(TEXT.count('"v6.6.26"') >= 1, "D the version text is v6.6.26 (v6.6.26 zone-intelligence release)")
 check(len(re.findall(r'(?m)^#property indicator_buffers\s+27\b', TEXT)) == 1,
       "D indicator_buffers is 27 (21 shipped + 5 classification v6.6.21 + 1 chain kind v6.6.25)")
 check(len(re.findall(r'(?m)^#property indicator_plots\s+7\b', TEXT)) == 1,
