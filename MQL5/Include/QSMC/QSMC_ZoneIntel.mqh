@@ -45,6 +45,20 @@
 #ifndef QSMC_ZONE_INTEL_MQH
 #define QSMC_ZONE_INTEL_MQH
 
+//------------------------------------------------------------------+
+// INPUTS. These live HERE, not in the host body and not in another
+// header: the ranking reads all four, and a declaration must precede its
+// use in one translation unit. v6.6.27 declared them in QSMC_ChartLayers.mqh,
+// which is included ~12 000 lines AFTER the ranking that reads them - so
+// MetaEditor rejected every use ("undeclared identifier") on the real F7
+// compile even though the host-compiled test build linked fine.
+//------------------------------------------------------------------+
+input group "====== v6.6.27 ZONE INTELLIGENCE (display only, never gates a trade) ======"
+input int              InpZoneIntelTopShown    = 2;      // Ranked reversal areas drawn and printed (1-3)
+input int              InpZoneIntelMinStrength = 35;     // Structural strength below which an area is retired
+input int              InpZoneIntelMaxTouches  = 6;      // A 7th closed-bar touch = exhaustion, retire the area
+input double           InpZoneIntelMinRoomATR  = 1.0;    // Opposing barrier closer than this = retire the area
+
 #define ZNI_CAPACITY    96     // evaluated areas per pass (bounded, no growth)
 #define ZNI_MAX_TOP      3     // areas the chart is allowed to call "strongest"
 #define ZNI_MAX_TOUCHES  6     // a 7th closed-bar touch is exhaustion, not strength
@@ -73,11 +87,6 @@
 #define ZNI_SESS_OVERLAP  3
 #define ZNI_SESS_NEWYORK  4
 #define ZNI_SESS_COUNT    5
-
-//--- Deletion decisions the host turns into ObjectDelete() calls. The header
-//--- never touches a chart object; it only says which one is finished.
-#define ZNI_DRAW_NONE     0
-#define ZNI_DRAW_KEEP     1
 
 struct SZniContext
   {

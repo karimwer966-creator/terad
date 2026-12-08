@@ -133,20 +133,26 @@ check(RAW.count("\n") > 0 and RAW.count("\n") == RAW.count("\r\n"),
       "A12 the host preserves pure CRLF (line count is not a behavior contract)",
       "LF %d CRLF %d" % (RAW.count("\n"), RAW.count("\r\n")))
 check(io.open(MIRROR, encoding="utf-8", newline="").read() == RAW, "A13 MQL5/Indicators/nadir2.mq5 is byte-identical to the root copy")
-check('#define QSMC_VERSION_TEXT "v6.6.26"' in TEXT and '#property version   "6.626"' in TEXT, "A14 the build is v6.6.26")
+check('#define QSMC_VERSION_TEXT "v6.6.27"' in TEXT and '#property version   "6.627"' in TEXT, "A14 the build is v6.6.27")
 # 545 = the inputs nadir2.mq5 declared before v6.6.22 (534) + the four AUDIT-A2 playbook inputs (unreleased branch work)
 #       + the seven v6.6.25 missed-trade switches (all default OFF).
-NEW_INPUTS = ["InpChartProfile", "InpLayerPrimary", "InpLayerSecondary", "InpLayerVolumeProfile", "InpLayerVolumeDetail",
-              "InpLayerOptional", "InpPrimaryMarkHistory", "InpSignalEpisodeGapBars",
-              # v6.6.26 zone intelligence thresholds: declared next to the layer
-              # policy they belong to, not in the host's own 547
-              "InpZoneIntelTopShown", "InpZoneIntelMinStrength", "InpZoneIntelMaxTouches", "InpZoneIntelMinRoomATR"]
+CHART_LAYER_INPUTS = ["InpChartProfile", "InpLayerPrimary", "InpLayerSecondary", "InpLayerVolumeProfile",
+                      "InpLayerVolumeDetail", "InpLayerOptional", "InpPrimaryMarkHistory", "InpSignalEpisodeGapBars"]
+# v6.6.26 zone intelligence thresholds. They are NOT here and NOT in the host's
+# own 547: they are declared in QSMC_ZoneIntel.mqh, beside the ranking that reads
+# them. Declaring them in this tail include put them 12 000 lines BELOW their
+# first use, and F7 rejected the whole block with 102 errors (2026-12-08).
+ZONE_INTEL_INPUTS = ["InpZoneIntelTopShown", "InpZoneIntelMinStrength",
+                     "InpZoneIntelMaxTouches", "InpZoneIntelMinRoomATR"]
 own_inputs = re.findall(r"^input\s+(?!group)[^;=]*?\b(Inp\w+)\s*=", TEXT, re.M)
 layer_inputs = re.findall(r"^input\s+(?!group)[^;=]*?\b(Inp\w+)\s*=", SN.read_source(os.path.join(SN.INCLUDE_ROOT, "QSMC", "QSMC_ChartLayers.mqh")), re.M)
-check(len(own_inputs) == 547 and not [n for n in NEW_INPUTS if n in own_inputs] and layer_inputs == NEW_INPUTS,
-      "A15 nadir2.mq5 declares exactly 547 own inputs (534 + 4 AUDIT-A2 + 7 v6.6.25 + 2 v6.6.26 switches); the twelve chart-layer ones "
-      "are declared in QSMC_ChartLayers.mqh (a tail include, so they come last in the dialog)",
-      "own %d, layer file %s" % (len(own_inputs), layer_inputs))
+zni_inputs = re.findall(r"^input\s+(?!group)[^;=]*?\b(Inp\w+)\s*=", SN.read_source(os.path.join(SN.INCLUDE_ROOT, "QSMC", "QSMC_ZoneIntel.mqh")), re.M)
+check(len(own_inputs) == 547 and not [n for n in CHART_LAYER_INPUTS + ZONE_INTEL_INPUTS if n in own_inputs]
+      and layer_inputs == CHART_LAYER_INPUTS and zni_inputs == ZONE_INTEL_INPUTS,
+      "A15 nadir2.mq5 declares exactly 547 own inputs (534 + 4 AUDIT-A2 + 7 v6.6.25); the eight chart-layer ones "
+      "live in QSMC_ChartLayers.mqh and the four zone-intelligence thresholds in QSMC_ZoneIntel.mqh, each beside "
+      "the code that reads them",
+      "own %d, layer %s, zone-intel %s" % (len(own_inputs), layer_inputs, zni_inputs))
 check('string base="PD_";' in TEXT and len(re.findall(r"PFX\+base\+", TEXT)) == 8,
       "A16 the only names built as PFX+<variable> are the premium/discount family (base = \"PD_\")",
       "got %d" % len(re.findall(r"PFX\+base\+", TEXT)))

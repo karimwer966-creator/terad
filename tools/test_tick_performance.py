@@ -48,8 +48,8 @@ def body(signature):
 
 
 check("\r\n" in RAW and "\n" not in RAW.replace("\r\n", ""), "host remains pure CRLF")
-check('#property version   "6.626"' in TEXT and
-      '#define QSMC_VERSION_TEXT "v6.6.26"' in TEXT, "release identity is v6.6.26")
+check('#property version   "6.627"' in TEXT and
+      '#define QSMC_VERSION_TEXT "v6.6.27"' in TEXT, "release identity is v6.6.27")
 
 init = TEXT[TEXT.index("int OnInit()"):TEXT.index("void OnDeinit(")]
 role = init.index("g_qsmc_silent_reader=1")

@@ -650,7 +650,7 @@
 //|    change to CalculateAITradeSetup / ManageSetupLifecycle.       |
 //+------------------------------------------------------------------+
 #property copyright "Quantum SMC Intelligence Engine"
-#property version   "6.626"
+#property version   "6.627"
 // PHASE 59 (dashboard fixes) D4: single source of truth for the build
 // version shown on the dashboard titles and in the init/deinit journal
 // banners. The titles used to hardcode "v6.0"/"v6.0.0" and the stop banner
@@ -661,7 +661,7 @@
 // init/deinit banners and the journal named a build that did not contain the
 // code that was running (audit rule: version bump). The macro, the
 // #property version and the banner now use this release's value (v6.6.15).
-#define QSMC_VERSION_TEXT "v6.6.26"
+#define QSMC_VERSION_TEXT "v6.6.27"
 #property indicator_chart_window
 #property indicator_buffers 27   // 0-2 lines, 3-6 entry marks (plotted), 7-18 hidden signal export (CORE/ZRE legs), 19-20 verdict codes, 21-25 unified classification (score/class/reliability/RR1/risk-mult, v6.6.21), 26 CORE chain kind (v6.6.25)
 #property indicator_plots   7
@@ -7084,6 +7084,11 @@ bool   QSMC_ClaimDirectionalAlert(const datetime bar_time,const string event_id)
 bool   QSMC_IsDirectionalAlertMessage(const string message);
 bool   QSMC_InVisualDistance(const double price);
 bool   QSMC_InVisualBand(const double lo,const double hi);
+// v6.6.26 zone intelligence: the engine lives in QSMC_ZoneIntel.mqh, which is
+// spliced at the foot of this file. OnInit() calls its self-test 31 000 lines
+// above that include, so both are declared here, before any use.
+bool   ZNI_SelfTest(string &where);
+bool   ZNI_HostSessionIdsAgree();
 bool   QSMC_DisplayAllowsObject(const string name);
 void   QSMC_ApplyVisualPolicy();
 int    AlertCurrentClosedIndex();
@@ -15892,6 +15897,7 @@ AlertDispatcherClear();
          QSMC_InitPass(" Declutter cap self-test: PASS (11/11)");
       else
          Print(">>> ",QSMC_VERSION_TEXT," Declutter cap self-test: FAIL - ",mtee_fail);
+      ZNI_InitSelfTest();
    }
    if(InpUseZRE)
    {
@@ -34754,7 +34760,7 @@ void DrawQuantumDashboard(const int total,const double &c[])
       ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashDataText(),
                       (StringFind(GroupedDashDataText(),"DATA_WAITING")==0?clrOrange:clrLimeGreen));
       ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"MARKET CONTEXT",clrDodgerBlue);
-      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashContextText(g_market_direction),clrSilver);
+      ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashContextText(market_direction),clrSilver);
       ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,"LIQUIDITY ANALYSIS",clrDodgerBlue);
       ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashLiquidityText(),clrSilver);
       ScenarioDashAdd(lines,cols,ln,SCN_DASH_MAX_ROWS,GroupedDashSweepText(),clrSilver);
@@ -34787,7 +34793,7 @@ void DrawQuantumDashboard(const int total,const double &c[])
    // v6.6.26: this block was deleted during the one-card merge and the gate was
    // right to say so - it is the whole per-module tooltip surface. Restored
    // verbatim: the card is one card, the tooltip is still everything.
-   string tooltip="";
+   string tooltip=
                   "Best MTF level: "+best_level+"\nEntry check: "+entry_check+"\n"+
                   "Why no alert this bar: "+AlertWhyNoPopup(closed,g_buf_t[closed])+"\n"+
                   "Direction consensus: "+market_direction+" (context only)\n"+
@@ -35105,483 +35111,6 @@ void DrawQuantumDashboard(const int total,const double &c[])
    g_dash_y=y;
    g_dash_h=height;
 }
-//====================================================================
-// ZONE INTELLIGENCE (v6.6.26) - the strongest reversal AREAS, ranked on
-// confluence + session + freshness, and the death rules that take a dead
-// area OFF the chart instead of leaving it there forever.
-//
-// WHY THIS EXISTS
-// The v6.5 era chart answered "is there a signal?" and, one card lower,
-// repeated the same facts a second time under GROUPED SMC. Two cards, one
-// set of facts, and the top card's text was cut at the panel width - so the
-// operator's own screenshot read "MARKET STRUCTURE" and lost the rest of
-// the sentence. The question that was never answered is the one a gold
-// trader actually asks: WHERE would a reversal happen, which area is the
-// strongest RIGHT NOW in THIS session, and at what price is that idea dead?
-//
-// WHAT THIS ADDS (and what it does not)
-//   * one card: the STATUS rows and the grouped rows are appended into a
-//     SINGLE row array, sized to the widest row, so nothing is clipped;
-//   * SZniZone areas, ranked by MQL5/Include/QSMC/QSMC_ZoneIntel.mqh - a
-//     PURE module with no terminal calls, executed offline by
-//     tools/test_zone_intel.py;
-//   * the top N areas drawn as OBJ_RECTANGLE_LINE boxes that EXPIRE at the
-//     right edge of the chart (no more boxes running to the year 2100);
-//   * dead-area ERASURE: an area that is consumed, broken on a closed bar,
-//     exhausted, aged, weak or out of room is removed from the chart and
-//     from the ranking by its own recorded object name, and the reason is
-//     kept for the hover tooltip and the log.
-//
-// DISPLAY ONLY. No buffer, no plot, no input of the decision path, no
-// alert, no order. The Core lifecycle remains the sole execution authority,
-// and nothing in this section can authorize an entry.
-//====================================================================
-
-#define ZNI_DRAW_LIMIT 64          // recorded drawn areas (bounded, no growth)
-
-string   g_zni_draw_id[ZNI_DRAW_LIMIT];      // area id -> its object name
-string   g_zni_draw_obj[ZNI_DRAW_LIMIT];
-int      g_zni_draw_n=0;
-int      g_zni_pass_ranked=0;                 // areas ranked this pass
-int      g_zni_pass_dead=0;                   // areas retired this pass
-int      g_zni_pass_erased=0;                 // objects removed this pass
-int      g_zni_pass_seen=0;                   // candidates evaluated this pass
-string   g_zni_top_line="none";               // strongest area, one line
-SZniZone g_zni_top[ZNI_MAX_TOP];              // the returned strongest areas
-
-void ZNI_ResetDrawn()
-{
-   for(int i=0;i<ZNI_DRAW_LIMIT;i++)
-   { g_zni_draw_id[i]=""; g_zni_draw_obj[i]=""; }
-   g_zni_draw_n=0;
-}
-
-// The name an area's box owns. Deterministic from the AREA identity, so a
-// re-evaluation of the same area updates the same object instead of adding
-// one more (the same one-mark-per-setup rule AUDIT-CH1 put on the primary
-// signal mark).
-string ZNI_ObjectName(const string id,const int rank)
-{
-   long h=0;
-   for(int i=0;i<StringLen(id);i++)
-      h=(h*131+StringGetCharacter(id,i))%1000000007;
-   return PFX+"ZNI_A_"+IntegerToString(h)+"_"+IntegerToString(rank);
-}
-
-void ZNI_RememberDrawn(const string id,const string obj)
-{
-   for(int i=0;i<g_zni_draw_n;i++)
-      if(g_zni_draw_id[i]==id) { g_zni_draw_obj[i]=obj; return; }
-   if(g_zni_draw_n>=ZNI_DRAW_LIMIT) return;
-   g_zni_draw_id[g_zni_draw_n]=id;
-   g_zni_draw_obj[g_zni_draw_n]=obj;
-   g_zni_draw_n++;
-}
-
-// Erase every area whose id is not in this pass's ranking. Called ONCE per
-// dashboard pass, after the ranking exists: an area that dies is removed in
-// the same pass that stopped calling it alive, so the chart can never hold a
-// level the analysis has already retired.
-int ZNI_EraseRetired(const SZniZone &alive[],const int alive_n)
-{
-   int erased=0;
-   for(int i=g_zni_draw_n-1;i>=0;i--)
-   {
-      bool keep=false;
-      for(int k=0;k<alive_n;k++)
-         if(alive[k].valid && !alive[k].dead && alive[k].id==g_zni_draw_id[i]) { keep=true; break; }
-      if(keep) continue;
-      string nm=g_zni_draw_obj[i];
-      if(nm!="" && ObjectFind(0,nm)>=0) { ObjectDelete(0,nm); erased++; }
-      for(int j=i;j<g_zni_draw_n-1;j++)
-      { g_zni_draw_id[j]=g_zni_draw_id[j+1]; g_zni_draw_obj[j]=g_zni_draw_obj[j+1]; }
-      g_zni_draw_n--;
-   }
-   return erased;
-}
-
-//--------------------------------------------------------------------
-// HARVEST - one candidate per existing source, from facts the host has
-// already computed this closed bar. Nothing is detected twice: the ZRE
-// registry, the OB and FVG registries, the liquidity ledger, the volume
-// profile POC and the premium/discount split are READ, never recomputed.
-//--------------------------------------------------------------------
-int ZNI_SessionForBar(const datetime bar_time)
-{
-   datetime tref=(bar_time>0?bar_time:TimeCurrent());
-   return PMI_SessionAtUTC(ServerToUTC(tref));
-}
-
-//--------------------------------------------------------------------
-// What makes a ZRE zone carry more than structure: the sources string the
-// zone registry already publishes is a '+'-joined token list, so a zone born
-// from an order block and a fair value gap AND a liquidity pool is ONE area
-// with three independent kinds rather than three overlapping boxes.
-//--------------------------------------------------------------------
-int ZNI_KindsFromSources(const string sources)
-{
-   int kind=ZNI_KIND_STRUCTURE;
-   if(StringFind(sources,"OB")>=0)   kind|=ZNI_KIND_OB;
-   if(StringFind(sources,"FVG")>=0)  kind|=ZNI_KIND_FVG;
-   if(StringFind(sources,"EQ")>=0 || StringFind(sources,"LIQ")>=0 ||
-      StringFind(sources,"BSL")>=0 || StringFind(sources,"SSL")>=0)
-      kind|=ZNI_KIND_LIQUIDITY;
-   if(StringFind(sources,"POC")>=0 || StringFind(sources,"VAH")>=0 ||
-      StringFind(sources,"VAL")>=0)
-      kind|=ZNI_KIND_PROFILE;
-   if(StringFind(sources,"PDH")>=0 || StringFind(sources,"PDL")>=0 ||
-      StringFind(sources,"EQH")>=0 || StringFind(sources,"EQL")>=0)
-      kind|=ZNI_KIND_PD;
-   return kind;
-}
-
-int ZNI_HarvestAreas(const int closed,SZniCandidate &list[])
-{
-   ArrayResize(list,0);
-   int n=0;
-   ArrayResize(list,ZNI_CAPACITY);
-   datetime now_t=(closed>=0 && closed<ArraySize(g_buf_t)?g_buf_t[closed]:TimeCurrent());
-
-   //--- ZRE zone registry: the causal support/resistance store
-   for(int i=0;i<ArraySize(g_zre_zones);i++)
-   {
-      SZREZone z=g_zre_zones[i];
-      if(z.id=="") continue;
-      bool broken=false;
-      bool flipped=false;
-      if(i<ArraySize(g_zre_status))
-      {
-         broken=(g_zre_status[i].base_state==ZRE_ST_BROKEN ||
-                 g_zre_status[i].base_state==ZRE_ST_EXPIRED);
-         flipped=g_zre_status[i].flipped;
-      }
-      int side=(z.side==ZRE_SUPPORT?1:-1);
-      int kind=ZNI_KindsFromSources(z.sources);
-      int birth=(z.age_bars>=0 && closed>=z.age_bars ? closed-z.age_bars : -1);
-      datetime born=(birth>=0 && birth<ArraySize(g_buf_t) ? g_buf_t[birth] : now_t);
-      SZniCandidate c;
-      ZNI_InitCandidate(c);
-      c.valid=true; c.id="ZRE:"+z.id; c.lo=z.lo; c.hi=z.hi;
-      c.kind_mask=kind; c.htf_side=side;
-      c.birth_session=ZNI_SessionForBar(born);
-      // the area carries the session it was BORN in and the session it is
-      // being read in - the second is what "kill zone right now" means.
-      c.session_mask=(ZNI_SessionBit(c.birth_session)|
-                      ZNI_SessionBit(ZNI_SessionForBar(now_t)));
-      c.birth_bar=(z.age_bars>=0 && closed>=0 ? closed-z.age_bars : -1);
-      c.touches=z.touches;
-      c.base_strength=z.strength;
-      c.closed_break=broken;
-      c.consumed=(z.swept || (!flipped && broken));
-      c.opposing_room_atr=-1.0;
-      if(n<ZNI_CAPACITY) { list[n]=c; n++; }
-   }
-
-   //--- order blocks (strength-indexed order kept: strongest first)
-   BuildOBStrengthIndex();
-   for(int k=0;k<ArraySize(g_ob_strength_idx) && k<ZNI_CAPACITY;k++)
-   {
-      int idx=g_ob_strength_idx[k];
-      if(idx<0 || idx>=ArraySize(g_order_blocks)) continue;
-      SOrderBlock ob=g_order_blocks[idx];
-      if(ob.id=="") continue;
-      SZniCandidate c;
-      ZNI_InitCandidate(c);
-      c.valid=true;
-      c.id="OB:"+ob.id;
-      c.lo=MathMin(ob.top,ob.bottom); c.hi=MathMax(ob.top,ob.bottom);
-      c.kind_mask=ZNI_KIND_OB;
-      c.htf_side=(ob.bullish?1:-1);
-      c.birth_session=ZNI_SessionForBar(ob.time1);
-      c.session_mask=ZNI_SessionBit(c.birth_session);
-      c.birth_bar=ob.bar;
-      c.touches=0;
-      c.base_strength=ob.strength;
-      c.closed_break=(ob.closed_state=="BROKEN" || ob.closed_state=="MITIGATED");
-      c.consumed=(ob.state=="MITIGATED" || ob.closed_state=="MITIGATED" ||
-                  ob.state=="EXPIRED" || ob.closed_state=="EXPIRED");
-      c.opposing_room_atr=-1.0;
-      if(n<ZNI_CAPACITY) { list[n]=c; n++; }
-   }
-
-   //--- fair value gaps
-   for(int i=0;i<ArraySize(g_fvgs) && n<ZNI_CAPACITY;i++)
-   {
-      SFVG f=g_fvgs[i];
-      if(f.id=="") continue;
-      SZniCandidate c;
-      ZNI_InitCandidate(c);
-      c.valid=true;
-      c.id="FVG:"+f.id;
-      c.lo=MathMin(f.top,f.bottom); c.hi=MathMax(f.top,f.bottom);
-      c.kind_mask=ZNI_KIND_FVG;
-      c.htf_side=(f.bullish?1:-1);
-      c.birth_session=ZNI_SessionForBar(f.creation_time);
-      c.session_mask=ZNI_SessionBit(c.birth_session);
-      c.birth_bar=f.creation_bar;
-      c.touches=0;
-      c.base_strength=60;              // a gap has no structural score of its own
-      c.closed_break=false;
-      c.consumed=(f.filled || f.state=="FILLED");
-      c.opposing_room_atr=-1.0;
-      list[n]=c; n++;
-   }
-
-   //--- resting liquidity: EQH/EQL are the pools a reversal is taken FROM
-   for(int i=0;i<ArraySize(g_liquidity) && n<ZNI_CAPACITY;i++)
-   {
-      SLiquidity q=g_liquidity[i];
-      if(q.id=="" || q.price<=0.0) continue;
-      if(q.type!="EQH" && q.type!="EQL") continue;
-      double half=(g_atr>0.0?g_atr*0.15:_Point*20);
-      SZniCandidate c;
-      ZNI_InitCandidate(c);
-      c.valid=true;
-      c.id="LIQ:"+q.id;
-      c.lo=q.price-half; c.hi=q.price+half;
-      c.kind_mask=ZNI_KIND_LIQUIDITY;
-      c.htf_side=(q.type=="EQL"?1:-1);
-      c.birth_session=ZNI_SessionForBar(q.origin_time);
-      c.session_mask=ZNI_SessionBit(c.birth_session);
-      c.birth_bar=q.origin_bar;
-      c.touches=0;
-      c.base_strength=55;
-      c.consumed=q.swept;
-      c.opposing_room_atr=-1.0;
-      list[n]=c; n++;
-   }
-
-   //--- the volume profile's point of control: value, not structure
-   if(InpUseMasterVolumeProfile && g_mvp_active>=0 && g_mvp_active<g_mvp_count &&
-      g_mvp[g_mvp_active].valid && g_mvp[g_mvp_active].poc>0.0)
-   {
-      double half=(g_atr>0.0?g_atr*0.25:_Point*30);
-      SZniCandidate c;
-      ZNI_InitCandidate(c);
-      c.valid=true;
-      c.id="POC:"+_Symbol+"_"+IntegerToString(g_mvp_active);
-      c.lo=g_mvp[g_mvp_active].poc-half;
-      c.hi=g_mvp[g_mvp_active].poc+half;
-      c.kind_mask=ZNI_KIND_PROFILE;
-      c.htf_side=(g_buf_c[closed]>=g_mvp[g_mvp_active].poc?1:-1);
-      c.birth_session=ZNI_SessionForBar(g_mvp[g_mvp_active].t_start);
-      c.session_mask=ZNI_SessionBit(c.birth_session);
-      c.birth_bar=g_mvp[g_mvp_active].bar_start;
-      c.touches=0;
-      c.base_strength=65;
-      c.opposing_room_atr=-1.0;
-      if(n<ZNI_CAPACITY) { list[n]=c; n++; }
-   }
-
-   ArrayResize(list,n);
-   return n;
-}
-
-// Fill every candidate's room-to-opposing from the band of the nearest area
-// on the OTHER side that sits between it and its target direction.
-void ZNI_FillRoom(SZniCandidate &list[],const int n,const double price,const double atr)
-{
-   if(!(atr>0.0)) return;
-   for(int i=0;i<n;i++)
-   {
-      if(!list[i].valid) continue;
-      double best=-1.0;
-      for(int k=0;k<n;k++)
-      {
-         if(k==i || !list[k].valid) continue;
-         if(list[k].htf_side==list[i].htf_side) continue;
-         double gap;
-         if(list[i].htf_side>0)
-         {
-            if(list[k].lo<=list[i].lo) continue;          // must be above the demand
-            gap=list[k].lo-list[i].lo;
-         }
-         else
-         {
-            if(list[k].hi>=list[i].hi) continue;          // must be below the supply
-            gap=list[i].hi-list[k].hi;
-         }
-         if(best<0.0 || gap<best) best=gap;
-      }
-      list[i].opposing_room_atr=(best>0.0?best/atr:-1.0);
-   }
-}
-
-//--------------------------------------------------------------------
-// ONE PASS: harvest -> room -> rank -> draw -> erase. Called from the
-// single dashboard, once per dashboard refresh.
-//--------------------------------------------------------------------
-void ZNI_Update(const int total,const double &c[])
-{
-   g_zni_pass_ranked=0; g_zni_pass_dead=0; g_zni_pass_erased=0;
-   g_zni_pass_seen=0; g_zni_top_line="none";
-   ArrayResize(g_zni_top,0);
-   if(!InpShowZoneIntel)
-   {
-      if(g_zni_draw_n>0)
-      {
-         SZniZone none[];
-         g_zni_pass_erased=ZNI_EraseRetired(none,0);
-      }
-      ObjectsDeleteAll(0,PFX+"ZNI_");
-      ZNI_ResetDrawn();
-      return;
-   }
-   int closed=total-2;
-   if(closed<1 || closed>=ArraySize(c) || closed>=ArraySize(g_buf_t)) return;
-   double atr=(closed<ArraySize(g_atr_buf) && g_atr_buf[closed]>0.0?g_atr_buf[closed]:g_atr);
-   if(!(atr>0.0)) return;
-   double price=c[closed];
-
-   SZniContext ctx;
-   ZNI_InitContext(ctx);
-   ctx.atr=atr;
-   ctx.closed=closed;
-   ctx.htf_bias=g_htf_bias;
-   ctx.d1_bias=(g_d1_structure_state=="BULLISH"?1:(g_d1_structure_state=="BEARISH"?-1:0));
-   double min_room=InpZoneIntelMinRoomATR;
-   if(!MathIsValidNumber(min_room) || min_room<0.0) min_room=0.0;
-   ctx.min_room_atr=min_room;
-   ctx.max_touches=(InpZoneIntelMaxTouches>0?InpZoneIntelMaxTouches:0);
-   ctx.min_strength=(InpZoneIntelMinStrength>0?InpZoneIntelMinStrength:0);
-   ctx.digits=_Digits;
-
-   SZniCandidate cands[];
-   SZniZone dead_log[];
-   ArrayResize(dead_log,0);
-   int n=ZNI_HarvestAreas(closed,cands);
-   g_zni_pass_seen=n;
-   ZNI_FillRoom(cands,n,price,atr);
-
-   //--- a death pass over EVERY harvested area, so the panel can name what
-   //--- was removed and why even when it never ranked.
-   for(int i=0;i<n;i++)
-   {
-      SZniZone z;
-      if(ZNI_Evaluate(cands[i],ctx,price,z)) continue;
-      if(z.dead)
-      {
-         int m=ArraySize(dead_log);
-         ArrayResize(dead_log,m+1);
-         dead_log[m]=z;
-         g_zni_pass_dead++;
-      }
-   }
-
-   int shown_n=(InpZoneIntelTopShown<1?1:(InpZoneIntelTopShown>ZNI_MAX_TOP?ZNI_MAX_TOP:InpZoneIntelTopShown));
-   int top=ZNI_Rank(cands,n,ctx,price,shown_n,g_zni_top);
-   g_zni_pass_ranked=top;
-
-   //--- erase first (recorded areas the ranking no longer holds), then draw:
-   //--- the order matters, because an area that died this pass must not be
-   //--- redrawn by the same pass that retired it.
-   g_zni_pass_erased+=ZNI_EraseRetired(g_zni_top,top);
-   // The bands EXPIRE at the last closed bar: a box that runs to the right
-   // edge forever is the "zones never die" complaint in picture form. The box
-   // name carries BOTH the area identity and its rank, so a new area at rank
-   // 1 gets its own object; the previous one was erased one line above.
-   datetime t_left=(closed>0 && closed<ArraySize(g_buf_t)?g_buf_t[closed-1]:TimeCurrent());
-   datetime t_right=(closed>=0 && closed<ArraySize(g_buf_t)?g_buf_t[closed]:TimeCurrent());
-   for(int k=0;k<top;k++)
-   {
-      string nm=ZNI_ObjectName(g_zni_top[k].id,g_zni_top[k].rank);
-      ZNI_RememberDrawn(g_zni_top[k].id,nm);
-      if(!QSMC_PaintAllowed()) continue;
-      if(!QSMC_DisplayAllowsObject(nm)) { if(ObjectFind(0,nm)>=0) ObjectDelete(0,nm); continue; }
-      if(!QSMC_InVisualBand(g_zni_top[k].lo,g_zni_top[k].hi))
-      { if(ObjectFind(0,nm)>=0) ObjectDelete(0,nm); continue; }
-      if(ObjectFind(0,nm)<0)
-         ObjectCreate(0,nm,OBJ_RECTANGLE,0,t_left,g_zni_top[k].hi,t_right,g_zni_top[k].lo);
-      ObjectMove(0,nm,0,t_left,g_zni_top[k].hi);
-      ObjectMove(0,nm,1,t_right,g_zni_top[k].lo);
-      // rank 1 is the strongest area: solid, wide, bright. Lower ranks fade.
-      color col=(g_zni_top[k].side>0?clrLimeGreen:clrTomato);
-      if(g_zni_top[k].rank>1) col=ColorLerp(col,(color)0x2A2A2A,0.35);
-      QSMC_SetObjInt(nm,OBJPROP_COLOR,col);
-      QSMC_SetObjInt(nm,OBJPROP_STYLE,(g_zni_top[k].rank==1?STYLE_SOLID:STYLE_DOT));
-      QSMC_SetObjInt(nm,OBJPROP_WIDTH,(g_zni_top[k].rank==1?2:1));
-      QSMC_SetObjInt(nm,OBJPROP_FILL,false);
-      QSMC_SetObjInt(nm,OBJPROP_BACK,true);
-      QSMC_SetObjInt(nm,OBJPROP_SELECTABLE,false);
-      QSMC_SetObjInt(nm,OBJPROP_HIDDEN,true);
-      QSMC_SetObjStr(nm,OBJPROP_TOOLTIP,
-                     "#"+IntegerToString(g_zni_top[k].rank)+" "+g_zni_top[k].label+"\n"+
-                     g_zni_top[k].breakdown+"\n"+
-                     "Retest edge "+DoubleToString(g_zni_top[k].entry,_Digits)+
-                     " | invalidation "+DoubleToString(g_zni_top[k].invalidation,_Digits)+
-                     (g_zni_top[k].target>0.0?
-                      " | first barrier "+DoubleToString(g_zni_top[k].target,_Digits)+
-                      " (RR "+DoubleToString(g_zni_top[k].rr,2)+")":"")+"\n"+
-                     "An area is context, not an entry. Core remains the only authority.");
-   }
-
-   //--- the one line the card carries
-   if(top>0)
-   {
-      g_zni_top_line=StringFormat("#1 %s %s-%s | %d/100 | %s | retest %s | inv %s | %s",
-                     (g_zni_top[0].side>0?"DEMAND":"SUPPLY"),
-                     DoubleToString(g_zni_top[0].lo,_Digits),
-                     DoubleToString(g_zni_top[0].hi,_Digits),
-                     g_zni_top[0].score,ZNI_SessionName(g_zni_top[0].session),
-                     DoubleToString(g_zni_top[0].entry,_Digits),
-                     DoubleToString(g_zni_top[0].invalidation,_Digits),
-                     ZNI_KindList(g_zni_top[0].kind_mask));
-   }
-
-   //--- purge every ZNI object the ranking does not own: a removed area can
-   //--- never leave a box behind, whatever path removed it. This runs AFTER
-   //--- the draw loop, so a box that was correct one pass ago and is dead now
-   //--- is gone in this pass - that is the deletion rule the operator asked for.
-   for(int i=ObjectsTotal(0,-1,-1)-1;i>=0;i--)
-   {
-      string nm=ObjectName(0,i,-1,-1);
-      if(StringFind(nm,PFX+"ZNI_A_")!=0) continue;
-      bool claimed=false;
-      for(int k=0;k<top;k++)
-         if(ZNI_ObjectName(g_zni_top[k].id,g_zni_top[k].rank)==nm) { claimed=true; break; }
-      if(!claimed && ObjectFind(0,nm)>=0) { ObjectDelete(0,nm); g_zni_pass_erased++; }
-   }
-}
-
-// The card rows for this section: strongest area, its plan, and what died.
-void ZNI_AppendRows(string &L[],color &C[],int &ln,const int cap)
-{
-   ScenarioDashAdd(L,C,ln,cap,"STRONGEST AREAS (zone intelligence)",clrDodgerBlue);
-   if(!InpShowZoneIntel)
-   {
-      ScenarioDashAdd(L,C,ln,cap,"  off (InpShowZoneIntel=false)",clrSilver);
-      return;
-   }
-   if(g_zni_pass_ranked<=0)
-   {
-      ScenarioDashAdd(L,C,ln,cap,
-         "  none live | "+IntegerToString(g_zni_pass_dead)+" retired this bar",clrOrange);
-      return;
-   }
-   for(int k=0;k<g_zni_pass_ranked && k<ArraySize(g_zni_top);k++)
-   {
-      string row=StringFormat("  #%d %s %s-%s | %d/100 | %s | %s",
-                    g_zni_top[k].rank,(g_zni_top[k].side>0?"DEMAND":"SUPPLY"),
-                    DoubleToString(g_zni_top[k].lo,_Digits),
-                    DoubleToString(g_zni_top[k].hi,_Digits),
-                    g_zni_top[k].score,ZNI_SessionName(g_zni_top[k].session),
-                    ZNI_KindList(g_zni_top[k].kind_mask));
-      ScenarioDashAdd(L,C,ln,cap,row,(g_zni_top[k].side>0?clrLimeGreen:clrLightCoral));
-      string plan=StringFormat("      retest %s | inv %s | %.2f ATR away%s",
-                    DoubleToString(g_zni_top[k].entry,_Digits),
-                    DoubleToString(g_zni_top[k].invalidation,_Digits),
-                    g_zni_top[k].distance_atr,
-                    (g_zni_top[k].target>0.0?
-                     " | barrier "+DoubleToString(g_zni_top[k].target,_Digits):""));
-      ScenarioDashAdd(L,C,ln,cap,plan,clrSilver);
-   }
-   if(g_zni_pass_dead>0)
-      ScenarioDashAdd(L,C,ln,cap,
-         "  dead cleared: "+IntegerToString(g_zni_pass_dead)+
-         " | objects removed: "+IntegerToString(g_zni_pass_erased),clrDimGray);
-}
-
-
 //====================================================================
 // DRAW: MTF PANEL (MN/W1/D1/H4/H1, closed HTF candles only)
 //====================================================================
@@ -36451,6 +35980,17 @@ double      g_mvp_nk_px[MVP_MAX_NAKED];
 datetime    g_mvp_nk_from[MVP_MAX_NAKED];
 string      g_mvp_nk_tag[MVP_MAX_NAKED];
 int         g_mvp_nk_n=0;
+
+// Is the ACTIVE profile a fact this closed bar? The zone-intelligence
+// section asks this (it is declared as a forward prototype above that
+// section, 1 300 lines earlier); the answer is the same four conditions the
+// profile's own draw path uses, in one place.
+bool ZNI_ProfileValid()
+{
+   return (InpUseMasterVolumeProfile &&
+           g_mvp_active>=0 && g_mvp_active<g_mvp_count &&
+           g_mvp[g_mvp_active].valid && g_mvp[g_mvp_active].poc>0.0);
+}
 
 void MVP_LoadConfig()
 {
@@ -47131,6 +46671,529 @@ bool MTF_SniperZone_SelfTest()
 #define QSMC_HOST_IDENTITY
 #include <QSMC/QSMC_InstanceIdentity.mqh>
 #include <QSMC/QSMC_InputFingerprint.mqh>
+
+//--------------------------------------------------------------------
+// ZONE INTELLIGENCE (v6.6.26) reads the volume profile's point of control.
+// The profile itself is built ~1 300 lines BELOW this point (its config,
+// its MqlRates snapshot and its globals), so the one fact this section
+// needs - "is there a profile for the active view, and does it have a POC
+// this closed bar" - is asked here, and the profile answers it there.
+//--------------------------------------------------------------------
+bool ZNI_ProfileValid();
+
+// The drawing half: called by DrawQuantumDashboard(), which is defined ABOVE
+// this point in the body, so all four are declared before their first call.
+void   ZNI_InitSelfTest();
+void   ZNI_Update(const int total,const double &c[]);
+void   ZNI_AppendRows(string &L[],color &C[],int &ln,const int cap);
+bool   ZNI_HostSessionIdsAgree();
+
+// ZONE INTELLIGENCE (v6.6.26) - the strongest reversal AREAS, ranked on
+// confluence + session + freshness, and the death rules that take a dead
+// area OFF the chart instead of leaving it there forever.
+//
+// WHY THIS EXISTS
+// The v6.5 era chart answered "is there a signal?" and, one card lower,
+// repeated the same facts a second time under GROUPED SMC. Two cards, one
+// set of facts, and the top card's text was cut at the panel width - so the
+// operator's own screenshot read "MARKET STRUCTURE" and lost the rest of
+// the sentence. The question that was never answered is the one a gold
+// trader actually asks: WHERE would a reversal happen, which area is the
+// strongest RIGHT NOW in THIS session, and at what price is that idea dead?
+//
+// WHAT THIS ADDS (and what it does not)
+//   * one card: the STATUS rows and the grouped rows are appended into a
+//     SINGLE row array, sized to the widest row, so nothing is clipped;
+//   * SZniZone areas, ranked by MQL5/Include/QSMC/QSMC_ZoneIntel.mqh - a
+//     PURE module with no terminal calls, executed offline by
+//     tools/test_zone_intel.py;
+//   * the top N areas drawn as OBJ_RECTANGLE_LINE boxes that EXPIRE at the
+//     right edge of the chart (no more boxes running to the year 2100);
+//   * dead-area ERASURE: an area that is consumed, broken on a closed bar,
+//     exhausted, aged, weak or out of room is removed from the chart and
+//     from the ranking by its own recorded object name, and the reason is
+//     kept for the hover tooltip and the log.
+//
+// DISPLAY ONLY. No buffer, no plot, no input of the decision path, no
+// alert, no order. The Core lifecycle remains the sole execution authority,
+// and nothing in this section can authorize an entry.
+//====================================================================
+
+// The engine self-test, run once at init. PURE: no object, no order, no global.
+// Split out of OnInit() so the init path stays one call per module.
+void ZNI_InitSelfTest()
+{
+   string zni_fail="";
+   if(!ZNI_HostSessionIdsAgree())
+      zni_fail="ZNI-0 the engine's #define ZNI_SESS_* ids disagree with ENUM_PMI_SESSION";
+   else
+      ZNI_SelfTest(zni_fail);
+   if(zni_fail=="")
+      QSMC_InitPass(" Zone intelligence self-test: PASS (engine arithmetic + host session ids)");
+   else
+      Print(">>> ",QSMC_VERSION_TEXT," Zone intelligence self-test: FAIL - ",zni_fail);
+}
+
+#define ZNI_DRAW_LIMIT 64          // recorded drawn areas (bounded, no growth)
+
+string   g_zni_draw_id[ZNI_DRAW_LIMIT];      // area id -> its object name
+string   g_zni_draw_obj[ZNI_DRAW_LIMIT];
+int      g_zni_draw_n=0;
+int      g_zni_pass_ranked=0;                 // areas ranked this pass
+int      g_zni_pass_dead=0;                   // areas retired this pass
+int      g_zni_pass_erased=0;                 // objects removed this pass
+int      g_zni_pass_seen=0;                   // candidates evaluated this pass
+string   g_zni_top_line="none";               // strongest area, one line
+SZniZone g_zni_top[];                         // the returned strongest areas (ZNI_Rank resizes it)
+
+void ZNI_ResetDrawn()
+{
+   for(int i=0;i<ZNI_DRAW_LIMIT;i++)
+   { g_zni_draw_id[i]=""; g_zni_draw_obj[i]=""; }
+   g_zni_draw_n=0;
+}
+
+// The name an area's box owns. Deterministic from the AREA identity, so a
+// re-evaluation of the same area updates the same object instead of adding
+// one more (the same one-mark-per-setup rule AUDIT-CH1 put on the primary
+// signal mark).
+string ZNI_ObjectName(const string id,const int rank)
+{
+   long h=0;
+   for(int i=0;i<StringLen(id);i++)
+      h=(h*131+StringGetCharacter(id,i))%1000000007;
+   return PFX+"ZNI_A_"+IntegerToString(h)+"_"+IntegerToString(rank);
+}
+
+void ZNI_RememberDrawn(const string id,const string obj)
+{
+   for(int i=0;i<g_zni_draw_n;i++)
+      if(g_zni_draw_id[i]==id) { g_zni_draw_obj[i]=obj; return; }
+   if(g_zni_draw_n>=ZNI_DRAW_LIMIT) return;
+   g_zni_draw_id[g_zni_draw_n]=id;
+   g_zni_draw_obj[g_zni_draw_n]=obj;
+   g_zni_draw_n++;
+}
+
+// Erase every area whose id is not in this pass's ranking. Called ONCE per
+// dashboard pass, after the ranking exists: an area that dies is removed in
+// the same pass that stopped calling it alive, so the chart can never hold a
+// level the analysis has already retired.
+int ZNI_EraseRetired(const SZniZone &alive[],const int alive_n)
+{
+   int erased=0;
+   for(int i=g_zni_draw_n-1;i>=0;i--)
+   {
+      bool keep=false;
+      for(int k=0;k<alive_n;k++)
+         if(alive[k].valid && !alive[k].dead && alive[k].id==g_zni_draw_id[i]) { keep=true; break; }
+      if(keep) continue;
+      string nm=g_zni_draw_obj[i];
+      if(nm!="" && ObjectFind(0,nm)>=0) { ObjectDelete(0,nm); erased++; }
+      for(int j=i;j<g_zni_draw_n-1;j++)
+      { g_zni_draw_id[j]=g_zni_draw_id[j+1]; g_zni_draw_obj[j]=g_zni_draw_obj[j+1]; }
+      g_zni_draw_n--;
+   }
+   return erased;
+}
+
+//--------------------------------------------------------------------
+// HARVEST - one candidate per existing source, from facts the host has
+// already computed this closed bar. Nothing is detected twice: the ZRE
+// registry, the OB and FVG registries, the liquidity ledger and the
+// volume profile POC are READ, never recomputed.
+//
+// The registries it reads (g_zre_zones, g_order_blocks, g_fvgs,
+// g_liquidity, g_mvp) and the structs they hold are declared ABOVE this
+// section, in the body: a declaration must precede its use.
+//--------------------------------------------------------------------
+int ZNI_SessionForBar(const datetime bar_time)
+{
+   datetime tref=(bar_time>0?bar_time:TimeCurrent());
+   return PMI_SessionAtUTC(ServerToUTC(tref));
+}
+
+//--------------------------------------------------------------------
+// What makes a ZRE zone carry more than structure: the sources string the
+// zone registry already publishes is a '+'-joined token list, so a zone born
+// from an order block and a fair value gap AND a liquidity pool is ONE area
+// with three independent kinds rather than three overlapping boxes.
+//--------------------------------------------------------------------
+// The engine pins ITS session ids as #define ZNI_SESS_*, because the header
+// cannot see the host enum. A mismatch would silently score a London area as
+// New York, so the two are compared on the host at init.
+bool ZNI_HostSessionIdsAgree()
+{
+   return (ZNI_SESS_OFF==(int)PMI_SESS_OFF &&
+           ZNI_SESS_ASIA==(int)PMI_SESS_ASIA &&
+           ZNI_SESS_LONDON==(int)PMI_SESS_LONDON &&
+           ZNI_SESS_NEWYORK==(int)PMI_SESS_NEWYORK &&
+           ZNI_SESS_OVERLAP==(int)PMI_SESS_OVERLAP);
+}
+
+int ZNI_KindsFromSources(const string sources)
+{
+   int kind=ZNI_KIND_STRUCTURE;
+   if(StringFind(sources,"OB")>=0)   kind|=ZNI_KIND_OB;
+   if(StringFind(sources,"FVG")>=0)  kind|=ZNI_KIND_FVG;
+   if(StringFind(sources,"EQ")>=0 || StringFind(sources,"LIQ")>=0 ||
+      StringFind(sources,"BSL")>=0 || StringFind(sources,"SSL")>=0)
+      kind|=ZNI_KIND_LIQUIDITY;
+   if(StringFind(sources,"POC")>=0 || StringFind(sources,"VAH")>=0 ||
+      StringFind(sources,"VAL")>=0)
+      kind|=ZNI_KIND_PROFILE;
+   if(StringFind(sources,"PDH")>=0 || StringFind(sources,"PDL")>=0 ||
+      StringFind(sources,"EQH")>=0 || StringFind(sources,"EQL")>=0)
+      kind|=ZNI_KIND_PD;
+   return kind;
+}
+
+int ZNI_HarvestAreas(const int closed,SZniCandidate &list[])
+{
+   ArrayResize(list,0);
+   int n=0;
+   ArrayResize(list,ZNI_CAPACITY);
+   datetime now_t=(closed>=0 && closed<ArraySize(g_buf_t)?g_buf_t[closed]:TimeCurrent());
+
+   //--- ZRE zone registry: the causal support/resistance store
+   for(int i=0;i<ArraySize(g_zre_zones);i++)
+   {
+      SZREZone z=g_zre_zones[i];
+      if(z.id=="") continue;
+      bool broken=false;
+      bool flipped=false;
+      if(i<ArraySize(g_zre_status))
+      {
+         broken=(g_zre_status[i].base_state==ZRE_ST_BROKEN ||
+                 g_zre_status[i].base_state==ZRE_ST_EXPIRED);
+         flipped=g_zre_status[i].flipped;
+      }
+      int side=(z.side==ZRE_SUPPORT?1:-1);
+      int kind=ZNI_KindsFromSources(z.sources);
+      int birth=(z.age_bars>=0 && closed>=z.age_bars ? closed-z.age_bars : -1);
+      datetime born=(birth>=0 && birth<ArraySize(g_buf_t) ? g_buf_t[birth] : now_t);
+      SZniCandidate c;
+      ZNI_InitCandidate(c);
+      c.valid=true; c.id="ZRE:"+z.id; c.lo=z.lo; c.hi=z.hi;
+      c.kind_mask=kind; c.htf_side=side;
+      c.birth_session=ZNI_SessionForBar(born);
+      // the area carries the session it was BORN in and the session it is
+      // being read in - the second is what "kill zone right now" means.
+      c.session_mask=(ZNI_SessionBit(c.birth_session)|
+                      ZNI_SessionBit(ZNI_SessionForBar(now_t)));
+      c.birth_bar=(z.age_bars>=0 && closed>=0 ? closed-z.age_bars : -1);
+      c.touches=z.touches;
+      c.base_strength=z.strength;
+      c.closed_break=broken;
+      c.consumed=(z.swept || (!flipped && broken));
+      c.opposing_room_atr=-1.0;
+      if(n<ZNI_CAPACITY) { list[n]=c; n++; }
+   }
+
+   //--- order blocks (strength-indexed order kept: strongest first)
+   BuildOBStrengthIndex();
+   for(int k=0;k<ArraySize(g_ob_strength_idx) && k<ZNI_CAPACITY;k++)
+   {
+      int idx=g_ob_strength_idx[k];
+      if(idx<0 || idx>=ArraySize(g_order_blocks)) continue;
+      SOrderBlock ob=g_order_blocks[idx];
+      if(ob.id=="") continue;
+      SZniCandidate c;
+      ZNI_InitCandidate(c);
+      c.valid=true;
+      c.id="OB:"+ob.id;
+      c.lo=MathMin(ob.top,ob.bottom); c.hi=MathMax(ob.top,ob.bottom);
+      c.kind_mask=ZNI_KIND_OB;
+      c.htf_side=(ob.bullish?1:-1);
+      c.birth_session=ZNI_SessionForBar(ob.time1);
+      c.session_mask=ZNI_SessionBit(c.birth_session);
+      c.birth_bar=ob.bar;
+      c.touches=0;
+      c.base_strength=ob.strength;
+      c.closed_break=(ob.closed_state=="BROKEN" || ob.closed_state=="MITIGATED");
+      c.consumed=(ob.state=="MITIGATED" || ob.closed_state=="MITIGATED" ||
+                  ob.state=="EXPIRED" || ob.closed_state=="EXPIRED");
+      c.opposing_room_atr=-1.0;
+      if(n<ZNI_CAPACITY) { list[n]=c; n++; }
+   }
+
+   //--- fair value gaps
+   for(int i=0;i<ArraySize(g_fvgs) && n<ZNI_CAPACITY;i++)
+   {
+      SFVG f=g_fvgs[i];
+      if(f.id=="") continue;
+      SZniCandidate c;
+      ZNI_InitCandidate(c);
+      c.valid=true;
+      c.id="FVG:"+f.id;
+      c.lo=MathMin(f.top,f.bottom); c.hi=MathMax(f.top,f.bottom);
+      c.kind_mask=ZNI_KIND_FVG;
+      c.htf_side=(f.bullish?1:-1);
+      c.birth_session=ZNI_SessionForBar(f.creation_time);
+      c.session_mask=ZNI_SessionBit(c.birth_session);
+      c.birth_bar=f.creation_bar;
+      c.touches=0;
+      c.base_strength=60;              // a gap has no structural score of its own
+      c.closed_break=false;
+      c.consumed=(f.filled || f.state=="FILLED");
+      c.opposing_room_atr=-1.0;
+      list[n]=c; n++;
+   }
+
+   //--- resting liquidity: EQH/EQL are the pools a reversal is taken FROM
+   for(int i=0;i<ArraySize(g_liquidity) && n<ZNI_CAPACITY;i++)
+   {
+      SLiquidity q=g_liquidity[i];
+      if(q.id=="" || q.price<=0.0) continue;
+      if(q.type!="EQH" && q.type!="EQL") continue;
+      double half=(g_atr>0.0?g_atr*0.15:_Point*20);
+      SZniCandidate c;
+      ZNI_InitCandidate(c);
+      c.valid=true;
+      c.id="LIQ:"+q.id;
+      c.lo=q.price-half; c.hi=q.price+half;
+      c.kind_mask=ZNI_KIND_LIQUIDITY;
+      c.htf_side=(q.type=="EQL"?1:-1);
+      c.birth_session=ZNI_SessionForBar(q.origin_time);
+      c.session_mask=ZNI_SessionBit(c.birth_session);
+      c.birth_bar=q.origin_bar;
+      c.touches=0;
+      c.base_strength=55;
+      c.consumed=q.swept;
+      c.opposing_room_atr=-1.0;
+      list[n]=c; n++;
+   }
+
+   //--- the volume profile's point of control: value, not structure
+   if(InpUseMasterVolumeProfile && g_mvp_active>=0 && g_mvp_active<g_mvp_count &&
+      ZNI_ProfileValid() && g_mvp[g_mvp_active].poc>0.0)
+   {
+      double half=(g_atr>0.0?g_atr*0.25:_Point*30);
+      SZniCandidate c;
+      ZNI_InitCandidate(c);
+      c.valid=true;
+      c.id="POC:"+_Symbol+"_"+IntegerToString(g_mvp_active);
+      c.lo=g_mvp[g_mvp_active].poc-half;
+      c.hi=g_mvp[g_mvp_active].poc+half;
+      c.kind_mask=ZNI_KIND_PROFILE;
+      c.htf_side=(g_buf_c[closed]>=g_mvp[g_mvp_active].poc?1:-1);
+      c.birth_session=ZNI_SessionForBar(g_mvp[g_mvp_active].t_start);
+      c.session_mask=ZNI_SessionBit(c.birth_session);
+      c.birth_bar=g_mvp[g_mvp_active].bar_start;
+      c.touches=0;
+      c.base_strength=65;
+      c.opposing_room_atr=-1.0;
+      if(n<ZNI_CAPACITY) { list[n]=c; n++; }
+   }
+
+   ArrayResize(list,n);
+   return n;
+}
+
+// Fill every candidate's room-to-opposing from the band of the nearest area
+// on the OTHER side that sits between it and its target direction.
+void ZNI_FillRoom(SZniCandidate &list[],const int n,const double price,const double atr)
+{
+   if(!(atr>0.0)) return;
+   for(int i=0;i<n;i++)
+   {
+      if(!list[i].valid) continue;
+      double best=-1.0;
+      for(int k=0;k<n;k++)
+      {
+         if(k==i || !list[k].valid) continue;
+         if(list[k].htf_side==list[i].htf_side) continue;
+         double gap;
+         if(list[i].htf_side>0)
+         {
+            if(list[k].lo<=list[i].lo) continue;          // must be above the demand
+            gap=list[k].lo-list[i].lo;
+         }
+         else
+         {
+            if(list[k].hi>=list[i].hi) continue;          // must be below the supply
+            gap=list[i].hi-list[k].hi;
+         }
+         if(best<0.0 || gap<best) best=gap;
+      }
+      list[i].opposing_room_atr=(best>0.0?best/atr:-1.0);
+   }
+}
+
+//--------------------------------------------------------------------
+// ONE PASS: harvest -> room -> rank -> draw -> erase. Called from the
+// single dashboard, once per dashboard refresh.
+//--------------------------------------------------------------------
+void ZNI_Update(const int total,const double &c[])
+{
+   g_zni_pass_ranked=0; g_zni_pass_dead=0; g_zni_pass_erased=0;
+   g_zni_pass_seen=0; g_zni_top_line="none";
+   ArrayResize(g_zni_top,0);
+   if(!InpShowZoneIntel)
+   {
+      if(g_zni_draw_n>0)
+      {
+         SZniZone none[];
+         g_zni_pass_erased=ZNI_EraseRetired(none,0);
+      }
+      ObjectsDeleteAll(0,PFX+"ZNI_");
+      ZNI_ResetDrawn();
+      return;
+   }
+   int closed=total-2;
+   if(closed<1 || closed>=ArraySize(c) || closed>=ArraySize(g_buf_t)) return;
+   double atr=(closed<ArraySize(g_atr_buf) && g_atr_buf[closed]>0.0?g_atr_buf[closed]:g_atr);
+   if(!(atr>0.0)) return;
+   double price=c[closed];
+
+   SZniContext ctx;
+   ZNI_InitContext(ctx);
+   ctx.atr=atr;
+   ctx.closed=closed;
+   ctx.htf_bias=g_htf_bias;
+   ctx.d1_bias=(g_d1_structure_state=="BULLISH"?1:(g_d1_structure_state=="BEARISH"?-1:0));
+   double min_room=InpZoneIntelMinRoomATR;
+   if(!MathIsValidNumber(min_room) || min_room<0.0) min_room=0.0;
+   ctx.min_room_atr=min_room;
+   ctx.max_touches=(InpZoneIntelMaxTouches>0?InpZoneIntelMaxTouches:0);
+   ctx.min_strength=(InpZoneIntelMinStrength>0?InpZoneIntelMinStrength:0);
+   ctx.digits=_Digits;
+
+   SZniCandidate cands[];
+   SZniZone dead_log[];
+   ArrayResize(dead_log,0);
+   int n=ZNI_HarvestAreas(closed,cands);
+   g_zni_pass_seen=n;
+   ZNI_FillRoom(cands,n,price,atr);
+
+   //--- a death pass over EVERY harvested area, so the panel can name what
+   //--- was removed and why even when it never ranked.
+   for(int i=0;i<n;i++)
+   {
+      SZniZone z;
+      if(ZNI_Evaluate(cands[i],ctx,price,z)) continue;
+      if(z.dead)
+      {
+         int m=ArraySize(dead_log);
+         ArrayResize(dead_log,m+1);
+         dead_log[m]=z;
+         g_zni_pass_dead++;
+      }
+   }
+
+   int shown_n=(InpZoneIntelTopShown<1?1:(InpZoneIntelTopShown>ZNI_MAX_TOP?ZNI_MAX_TOP:InpZoneIntelTopShown));
+   int top=ZNI_Rank(cands,n,ctx,price,shown_n,g_zni_top);
+   g_zni_pass_ranked=top;
+
+   //--- erase first (recorded areas the ranking no longer holds), then draw:
+   //--- the order matters, because an area that died this pass must not be
+   //--- redrawn by the same pass that retired it.
+   g_zni_pass_erased+=ZNI_EraseRetired(g_zni_top,top);
+   // The bands EXPIRE at the last closed bar: a box that runs to the right
+   // edge forever is the "zones never die" complaint in picture form. The box
+   // name carries BOTH the area identity and its rank, so a new area at rank
+   // 1 gets its own object; the previous one was erased one line above.
+   datetime t_left=(closed>0 && closed<ArraySize(g_buf_t)?g_buf_t[closed-1]:TimeCurrent());
+   datetime t_right=(closed>=0 && closed<ArraySize(g_buf_t)?g_buf_t[closed]:TimeCurrent());
+   for(int k=0;k<top;k++)
+   {
+      string nm=ZNI_ObjectName(g_zni_top[k].id,g_zni_top[k].rank);
+      ZNI_RememberDrawn(g_zni_top[k].id,nm);
+      if(!QSMC_PaintAllowed()) continue;
+      if(!QSMC_DisplayAllowsObject(nm)) { if(ObjectFind(0,nm)>=0) ObjectDelete(0,nm); continue; }
+      if(!QSMC_InVisualBand(g_zni_top[k].lo,g_zni_top[k].hi))
+      { if(ObjectFind(0,nm)>=0) ObjectDelete(0,nm); continue; }
+      if(ObjectFind(0,nm)<0)
+         ObjectCreate(0,nm,OBJ_RECTANGLE,0,t_left,g_zni_top[k].hi,t_right,g_zni_top[k].lo);
+      ObjectMove(0,nm,0,t_left,g_zni_top[k].hi);
+      ObjectMove(0,nm,1,t_right,g_zni_top[k].lo);
+      // rank 1 is the strongest area: solid, wide, bright. Lower ranks fade.
+      color col=(g_zni_top[k].side>0?clrLimeGreen:clrTomato);
+      if(g_zni_top[k].rank>1) col=ColorLerp(col,(color)0x2A2A2A,0.35);
+      QSMC_SetObjInt(nm,OBJPROP_COLOR,col);
+      QSMC_SetObjInt(nm,OBJPROP_STYLE,(g_zni_top[k].rank==1?STYLE_SOLID:STYLE_DOT));
+      QSMC_SetObjInt(nm,OBJPROP_WIDTH,(g_zni_top[k].rank==1?2:1));
+      QSMC_SetObjInt(nm,OBJPROP_FILL,false);
+      QSMC_SetObjInt(nm,OBJPROP_BACK,true);
+      QSMC_SetObjInt(nm,OBJPROP_SELECTABLE,false);
+      QSMC_SetObjInt(nm,OBJPROP_HIDDEN,true);
+      QSMC_SetObjStr(nm,OBJPROP_TOOLTIP,
+                     "#"+IntegerToString(g_zni_top[k].rank)+" "+g_zni_top[k].label+"\n"+
+                     g_zni_top[k].breakdown+"\n"+
+                     "Retest edge "+DoubleToString(g_zni_top[k].entry,_Digits)+
+                     " | invalidation "+DoubleToString(g_zni_top[k].invalidation,_Digits)+
+                     (g_zni_top[k].target>0.0?
+                      " | first barrier "+DoubleToString(g_zni_top[k].target,_Digits)+
+                      " (RR "+DoubleToString(g_zni_top[k].rr,2)+")":"")+"\n"+
+                     "An area is context, not an entry. Core remains the only authority.");
+   }
+
+   //--- the one line the card carries
+   if(top>0)
+   {
+      g_zni_top_line=StringFormat("#1 %s %s-%s | %d/100 | %s | retest %s | inv %s | %s",
+                     (g_zni_top[0].side>0?"DEMAND":"SUPPLY"),
+                     DoubleToString(g_zni_top[0].lo,_Digits),
+                     DoubleToString(g_zni_top[0].hi,_Digits),
+                     g_zni_top[0].score,ZNI_SessionName(g_zni_top[0].session),
+                     DoubleToString(g_zni_top[0].entry,_Digits),
+                     DoubleToString(g_zni_top[0].invalidation,_Digits),
+                     ZNI_KindList(g_zni_top[0].kind_mask));
+   }
+
+   //--- purge every ZNI object the ranking does not own: a removed area can
+   //--- never leave a box behind, whatever path removed it. This runs AFTER
+   //--- the draw loop, so a box that was correct one pass ago and is dead now
+   //--- is gone in this pass - that is the deletion rule the operator asked for.
+   for(int i=ObjectsTotal(0,-1,-1)-1;i>=0;i--)
+   {
+      string nm=ObjectName(0,i,-1,-1);
+      if(StringFind(nm,PFX+"ZNI_A_")!=0) continue;
+      bool claimed=false;
+      for(int k=0;k<top;k++)
+         if(ZNI_ObjectName(g_zni_top[k].id,g_zni_top[k].rank)==nm) { claimed=true; break; }
+      if(!claimed && ObjectFind(0,nm)>=0) { ObjectDelete(0,nm); g_zni_pass_erased++; }
+   }
+}
+
+// The card rows for this section: strongest area, its plan, and what died.
+void ZNI_AppendRows(string &L[],color &C[],int &ln,const int cap)
+{
+   ScenarioDashAdd(L,C,ln,cap,"STRONGEST AREAS (zone intelligence)",clrDodgerBlue);
+   if(!InpShowZoneIntel)
+   {
+      ScenarioDashAdd(L,C,ln,cap,"  off (InpShowZoneIntel=false)",clrSilver);
+      return;
+   }
+   if(g_zni_pass_ranked<=0)
+   {
+      ScenarioDashAdd(L,C,ln,cap,
+         "  none live | "+IntegerToString(g_zni_pass_dead)+" retired this bar",clrOrange);
+      return;
+   }
+   for(int k=0;k<g_zni_pass_ranked && k<ArraySize(g_zni_top);k++)
+   {
+      string row=StringFormat("  #%d %s %s-%s | %d/100 | %s | %s",
+                    g_zni_top[k].rank,(g_zni_top[k].side>0?"DEMAND":"SUPPLY"),
+                    DoubleToString(g_zni_top[k].lo,_Digits),
+                    DoubleToString(g_zni_top[k].hi,_Digits),
+                    g_zni_top[k].score,ZNI_SessionName(g_zni_top[k].session),
+                    ZNI_KindList(g_zni_top[k].kind_mask));
+      ScenarioDashAdd(L,C,ln,cap,row,(g_zni_top[k].side>0?clrLimeGreen:clrLightCoral));
+      string plan=StringFormat("      retest %s | inv %s | %.2f ATR away%s",
+                    DoubleToString(g_zni_top[k].entry,_Digits),
+                    DoubleToString(g_zni_top[k].invalidation,_Digits),
+                    g_zni_top[k].distance_atr,
+                    (g_zni_top[k].target>0.0?
+                     " | barrier "+DoubleToString(g_zni_top[k].target,_Digits):""));
+      ScenarioDashAdd(L,C,ln,cap,plan,clrSilver);
+   }
+   if(g_zni_pass_dead>0)
+      ScenarioDashAdd(L,C,ln,cap,
+         "  dead cleared: "+IntegerToString(g_zni_pass_dead)+
+         " | objects removed: "+IntegerToString(g_zni_pass_erased),clrDimGray);
+}
+
 
 //====================================================================
 // AUDIT-A2 ICT PULLBACK PLAYBOOK  implementation (display only)

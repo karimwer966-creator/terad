@@ -50,9 +50,9 @@ def compile_run(source, label):
 
 check(HOST.read_bytes().count(b"\n") == HOST.read_bytes().count(b"\r\n"),
       "canonical host remains pure CRLF")
-check('#property version   "6.626"' in TEXT and
-      '#define QSMC_VERSION_TEXT "v6.6.26"' in TEXT,
-      "host identity is v6.6.26 (v6.6.26 zone-intelligence release)")
+check('#property version   "6.627"' in TEXT and
+      '#define QSMC_VERSION_TEXT "v6.6.27"' in TEXT,
+      "host identity is v6.6.27 (v6.6.27 F7 fix release)")
 check(TEXT == (ROOT / "MQL5/Indicators/nadir2.mq5").read_text(encoding="utf-8"),
       "deployment copy is synchronized")
 

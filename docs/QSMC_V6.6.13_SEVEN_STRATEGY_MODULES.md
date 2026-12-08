@@ -318,13 +318,13 @@ Sniper model too, which is out of scope.
 
 | Module | State globals | Declarations | Section | Definition range | Self-test |
 |---|---|---|---|---|---|
-| OB1 | *(existing OB structs)* | L5381 | L19152 | inline in the detection loop | *(none — reuses the OB suite)* |
-| SB1 / P3 | L2103 / L2118 | L5626 | L26402 | L26530 / L26706 | `PASS (9/9)` @L15856 |
-| WY1 | L2133 | L5653 | L26981 | L27170 | `PASS (9/9)` @L15860 |
-| PA1 | L2157 | L5672 | L27420 | L27646 | `PASS (9/9)` @L15864 |
-| MR1 | L2176 | L5690 | L27843 | L28101 | `PASS (9/9)` @L15868 |
-| CF1 | L2201 | L5709 | L28444 | L28609 | `PASS (10/10)` @L15872 |
-| RM1 | L2234 | L5727 | L28940 | L29169 | `PASS (10/10)` @L15876 |
+| OB1 | *(existing OB structs)* | L5381 | L19158 | inline in the detection loop | *(none — reuses the OB suite)* |
+| SB1 / P3 | L2103 / L2118 | L5626 | L26408 | L26536 / L26712 | `PASS (9/9)` @L15861 |
+| WY1 | L2133 | L5653 | L26987 | L27176 | `PASS (9/9)` @L15865 |
+| PA1 | L2157 | L5672 | L27426 | L27652 | `PASS (9/9)` @L15869 |
+| MR1 | L2176 | L5690 | L27849 | L28107 | `PASS (9/9)` @L15873 |
+| CF1 | L2201 | L5709 | L28450 | L28615 | `PASS (10/10)` @L15877 |
+| RM1 | L2234 | L5727 | L28946 | L29175 | `PASS (10/10)` @L15881 |
 
 **Six self-tests, 56 in-file checks** (9+9+9+9+10+10), all gated by the existing
 `InpMTEERunSelfTest` — no new gate was introduced. Phase 1 added no self-test
@@ -350,13 +350,13 @@ Supporting anchors, all verified at `ebc43bc`:
 | `struct STopDownState` | L2190 |
 | `InpUseHTFBias` / `InpTopDownMinRR` / `InpMTEERunSelfTest` / `InpSniperMaxRiskPct` | L1324 / L1339 / L1978 / L1988 |
 | `InpLogLifecycleTransitions` | L1435 |
-| `ScoreStructure` / `ScoreLiquidity` / `ScoreSession` / `ScoreHTF` (defs) | L19111 / L19132 / L19263 / L19272 |
-| `CalculateAITradeSetup` (def) — the only writer of `g_score` | L22267 |
-| `TheoreticalRiskMoney` (def) | L24552 |
-| `PA_ZoneAt` (def) | L27576 |
-| `TopDown_Evaluate` (def); its existing R:R gate | L35933; L36172–36035 |
-| `TopDown_Update` (def) | L36211 |
-| Module self-tests (SB / WY / PA / MR / CF / RM) | L25236 / L25795 / L26199 / L26739 / L27243 / L29366 |
+| `ScoreStructure` / `ScoreLiquidity` / `ScoreSession` / `ScoreHTF` (defs) | L19117 / L19138 / L19269 / L19278 |
+| `CalculateAITradeSetup` (def) — the only writer of `g_score` | L22273 |
+| `TheoreticalRiskMoney` (def) | L24558 |
+| `PA_ZoneAt` (def) | L27582 |
+| `TopDown_Evaluate` (def); its existing R:R gate | L35462; L35701–36035 |
+| `TopDown_Update` (def) | L35740 |
+| Module self-tests (SB / WY / PA / MR / CF / RM) | L25242 / L25801 / L26205 / L26745 / L27249 / L29372 |
 
 Every self-test exercises **pure cores with local values only**. None reads
 series data, account data or tick data, so all six are deterministic in the
@@ -366,21 +366,21 @@ Strategy Tester and on any symbol.
 
 ## 5. The causal order inside `OnCalculate`
 
-`OnCalculate` begins at **L16162**. The relevant call order, verified:
+`OnCalculate` begins at **L16168**. The relevant call order, verified:
 
 ```
-L16427  OB age bound            inline, LAST within the closed bar (price outranks time)
-L16541  P3_Update(closed)
-L16542  SB_Update(closed)
-L16546  WY_Update(closed)
-L16597  TopDown_Update(rates_total,false)   <-- publishes the plan RM may adopt
-L16619  PMI_Update()
-L16801  MVP_Update(...)                     <-- volume profile / POC
-L16810  PA_Update(closed)
-L16818  MR_Update(closed,rates_total,full_indicators)
-L16831  CF_Update(closed,rates_total)       <-- reads PA, MR, WY, P3, SB
-L16836  RM_Update(closed,rates_total)       <-- reads CF's verdict + TopDown's plan
-L16843  ZRE_Update(...)
+L16433  OB age bound            inline, LAST within the closed bar (price outranks time)
+L16547  P3_Update(closed)
+L16548  SB_Update(closed)
+L16552  WY_Update(closed)
+L16603  TopDown_Update(rates_total,false)   <-- publishes the plan RM may adopt
+L16625  PMI_Update()
+L16807  MVP_Update(...)                     <-- volume profile / POC
+L16816  PA_Update(closed)
+L16824  MR_Update(closed,rates_total,full_indicators)
+L16837  CF_Update(closed,rates_total)       <-- reads PA, MR, WY, P3, SB
+L16842  RM_Update(closed,rates_total)       <-- reads CF's verdict + TopDown's plan
+L16849  ZRE_Update(...)
 ```
 
 Two properties this order guarantees:
@@ -393,7 +393,7 @@ Two properties this order guarantees:
 
 Each module's driver calls its own `Clear()` **as its first statement**, then
 early-exits. A disabled or blocked module can therefore never leave a previous
-bar's verdict on the dashboard. `RM_Clear()` is also called in `OnInit` (L15842)
+bar's verdict on the dashboard. `RM_Clear()` is also called in `OnInit` (L15847)
 after `CF_Clear()`.
 
 Every module refuses the forming bar with the file's own idiom,
@@ -410,13 +410,13 @@ it. All new content therefore goes into the **tooltip**, in this order:
 
 | Guard line | Block |
 |---|---|
-| L34823 | CF summary — **first**, ahead of the per-module detail |
-| L34854 | RM advisory |
-| L34882 | Power of 3 |
-| L34894 | Silver Bullet |
-| L34911 | Wyckoff |
-| L34931 | Price Action |
-| L34949 | Mean Reversion |
+| L34829 | CF summary — **first**, ahead of the per-module detail |
+| L34860 | RM advisory |
+| L34888 | Power of 3 |
+| L34900 | Silver Bullet |
+| L34917 | Wyckoff |
+| L34937 | Price Action |
+| L34955 | Mean Reversion |
 
 Each is guarded by its own `InpEnable… && Inp…ShowOnDashboard` pair, so with the
 switches off the tooltip is byte-identical to before this work.
@@ -470,7 +470,7 @@ mixed a body edge with a wick edge. `InpOBZoneBodyOnly` now makes that a choice,
 
 **C1 — three candle implementations coexist, and they disagree.**
 `AnalyzeClosedCandle` (def **L5800**), `AnalyzeCandleIntelligence` (decl L2821,
-def **L21387**) and `MTF_SniperEvaluateEntryTriggers` (decl L6928, def **L46315** —
+def **L21393**) and `MTF_SniperEvaluateEntryTriggers` (decl L6928, def **L45855** —
 the **C1 gate**)
 classify the same bar differently. With body/range `(95,100,90,95)` the C1 gate
 returns **TRUE** while the ACC label reads **DOJI**. **Pinned, not repaired** —
@@ -485,7 +485,7 @@ state those scorers read *is* fresh: `BuildCausalEventGraph` (which also clears
 `g_selected_structure_event`) and `ComputeHTFBias` both run before the call site.
 
 **C3 — `AUDIT-CF1`: the existing weights sum to 1.1000, not 1.0000.** Both
-`final_score` branches (assignments at **L22739–22574**) do this — the default branch
+`final_score` branches (assignments at **L22731–22560**) do this — the default branch
 (`.18/.12/.14/.10/.08/.12/.16/.10/.10`) and the institutional branch
 (`.22/.14/.16/.10/.10/.18/.10/.05/.05`). **Reported, not fixed.** The new
 engine's weights sum to exactly 100 and are validated every bar.
@@ -499,15 +499,15 @@ file**. They are therefore zeroed **locally inside `CF_Update`** (the MTF leg
 reads `g_htf_bias` directly and never calls `ScoreHTF()`), and the two existing
 functions are pinned byte-for-byte by the test suite.
 
-**C5 — `AUDIT-MR1`: two divergence helpers were dead code.** `IsFractalHigh` (def **L36340**),
-`IsFractalLow` (def **L36351**) and `FractalRightBars` (def **L25295**) had a declaration and a definition and **no caller**. Phase 5 wired them
+**C5 — `AUDIT-MR1`: two divergence helpers were dead code.** `IsFractalHigh` (def **L35869**),
+`IsFractalLow` (def **L35880**) and `FractalRightBars` (def **L25301**) had a declaration and a definition and **no caller**. Phase 5 wired them
 in rather than writing a fourth swing detector.
 
 **C6 — `AUDIT-RM1`: the named inputs do not exist.** See §3.7. Reused, not
 invented; the reported risk percentage is **1.50, not 1.0**.
 
 **C7 — `AUDIT-RM1`: a complete risk model already existed.**
-`MTF_SniperComputeTradeManagement` (decl L6929, def **L46468–46234**) already computes entry, a stop
+`MTF_SniperComputeTradeManagement` (decl L6929, def **L46008–46234**) already computes entry, a stop
 behind the zone or the opposing swing, a hard ATR cap that yields
 `SKIP_SL_MAX`, TP1/2/3 from the nearest opposing zone / HTF zone / D1-W1
 liquidity with 1R/2R/3R fallback, break-even, trailing and `rec_lot_size`. The
@@ -518,7 +518,7 @@ instead of re-deriving (and possibly contradicting) it"*. **Phase 7 is that
 planner**, and adopts the chain's plan verbatim when directions agree.
 
 **C8 — buffers 7–12 already carry Entry/SL/TP1/TP2/TP3** per signal, via
-`SigLog_BufWrite` (def **L14590**), with ZRE using 13–18. Phase 7 did not need a buffer
+`SigLog_BufWrite` (def **L14595**), with ZRE using 13–18. Phase 7 did not need a buffer
 and did not add one.
 
 ---
@@ -532,7 +532,7 @@ and did not add one.
 | Existing score state | `g_score.` 74, `final_score` 21, `setup_quality_score` 6 — unchanged | Phase 6 suite |
 | Closed-bar idioms | `rates_total-2` ×12, `ArraySize(g_buf_c)-2` ×3, `g_rates_total-2` ×8 — unchanged | Phases 5 & 6 suites |
 | Dashboard card | **13 candidate rows under the 11-row cap** — no module added a row | `test_dashboard_clarity.py` + Phases 6 & 7 |
-| Version triple | `v6.6.26` / `"6.626"` — moved at v6.6.13 (AUDIT-G1, §11.10) and carried forward by every release since | `check_release_gate.py` G1 |
+| Version triple | `v6.6.27` / `"6.627"` — moved at v6.6.13 (AUDIT-G1, §11.10) and carried forward by every release since | `check_release_gate.py` G1 |
 | Sizing | text only; one formatter; both branches disclaim; no division by zero | Phase 7 suite |
 | Symbol-agnostic | no literal price level in any module core | Phases 2, 3, 5, 7 suites |
 | Enums | 47, all appended — none renumbered (43 at v6.6.13, +2 at v6.6.21, +2 at v6.6.22) | Phase 5 suite |
@@ -820,7 +820,7 @@ B/C HIGH — every extra gate multiplied the miss rate, and a candidate that fai
 one weak leg was indistinguishable from one with no evidence at all, because the
 reason was never written down anywhere the operator could read.
 
-**What.** `WeightedGateAllows()` (**L40810**, inputs **L861–L871**, flag
+**What.** `WeightedGateAllows()` (**L40350**, inputs **L861–L871**, flag
 `InpUseWeightedGates` at **L862**) is called from the dispatcher's selection loop.
 It tests the vetoes that must never be traded away **first**, and returns
 immediately with a `HARD VETO: …` reason:
@@ -966,10 +966,10 @@ count stays at 44. A veto outranks a strong score in `OBS_GateState()` on purpos
 the journal must never read as *95/100 but no trade* without also naming the veto.
 
 **Where it runs, and why that is the load-bearing detail.** Measured order inside
-`OnCalculate`: `CF_Update` (L15826) → `RM_Update` (L15831) → `SCALP_Update`
-(L15835) → `AlertDispatcherFinalize` (L15851) → `g_final_signal=ResolveFinalSignal`
-(L15857) → `g_final_why=rs_why` (L15858) → **`OBS_Record(closed,rates_total)`
-(L15772)**. It is recorded LAST, not next to `SCALP_Update`, which would have
+`OnCalculate`: `CF_Update` (L15831) → `RM_Update` (L15836) → `SCALP_Update`
+(L15840) → `AlertDispatcherFinalize` (L15856) → `g_final_signal=ResolveFinalSignal`
+(L15862) → `g_final_why=rs_why` (L15863) → **`OBS_Record(closed,rates_total)`
+(L15777)**. It is recorded LAST, not next to `SCALP_Update`, which would have
 transcribed the *previous* bar's resolver verdict and reproduced the stale-citation
 defect this module exists to end. The call gate mirrors the resolver's own:
 `is_new_bar || detection_updated || prev_calculated==0`.
@@ -1008,7 +1008,7 @@ state names plus an unknown one, not-run beating 95 points, a veto beating 95
 points, the inclusive minimum from both sides, veto text outranking a resolver
 verdict, both conflict labels, silence, and the source names. It touches no chart,
 no series and no journal state, and it is hooked into the file's existing general
-switch `InpMTEERunSelfTest` (L15052, after the scalping hook).
+switch `InpMTEERunSelfTest` (L15057, after the scalping hook).
 
 **Contract suite.** `tools/test_decision_journal.py` (**CI step 35**) pins all of
 the above: the exact input lines, the struct's ten columns and their order, the
@@ -1028,11 +1028,11 @@ sandbox — so every claim above is a claim about the source text, measured.
 
 **The defect.** Phase 1 item D was reported as *chart clutter*. Reading the code,
 the drawing side is already disciplined: `DrawTextLabel` routes through
-`QSMC_DisplayAllowsObject()` (**L40571**) and `QSMC_InVisualDistance()`, every
+`QSMC_DisplayAllowsObject()` (**L40111**) and `QSMC_InVisualDistance()`, every
 family is capped at draw time (`InpMaxZonesShown`, `InpMaxStructureShown`,
 `InpMaxFVGShown`, `InpMaxStrongOB`), and `PrepareDynamicRedraw()` rebuilds the
 dynamic families each new bar. The real defect was in the object cap inside
-`SmartObjectCleanup()` (**L7672**), which contradicted *both* its own comment
+`SmartObjectCleanup()` (**L7677**), which contradicted *both* its own comment
 (*"drop the oldest ZONE_/STRUCT_/OB_/FVG_ decorations (never entry marks)"*) and
 its own input label (**L1285**: *"hard cap on QSMC_\* chart objects per pass"*)
 in four separate ways:
@@ -1041,27 +1041,27 @@ in four separate ways:
 |---|---|---|
 | a | drop **the oldest** decorations | `ObjectsDeleteAll(0,cut[c],-1,OBJ_RECTANGLE)` deleted **every** object in the family. Being **one object over the cap** could erase every demand/supply box on the chart; `excess` was computed and then ignored as a budget |
 | b | the cap is on **QSMC_\*** objects | measured with `ObjectsTotal(0,-1,-1)` — every object on the chart, including other indicators' and the operator's own drawings, so our zones were pruned to pay for somebody else's clutter |
-| c | four families share the burden | `cut[1] = PFX+"STRUCT_"` was filtered by `OBJ_RECTANGLE`, but structure marks are **OBJ_TEXT** (drawn by `DrawTextLabel` at **L27419**), so that family could never contribute a single deletion and the loop over-deleted from `OB_`/`FVG` instead |
+| c | four families share the burden | `cut[1] = PFX+"STRUCT_"` was filtered by `OBJ_RECTANGLE`, but structure marks are **OBJ_TEXT** (drawn by `DrawTextLabel` at **L27425**), so that family could never contribute a single deletion and the loop over-deleted from `OB_`/`FVG` instead |
 | d | family by family until the excess is gone | `excess-=removed`, with `removed` a whole-family count, drove the budget far negative and ended the loop after the first family |
 
-**The fix** (**L7608–L7757**, four functions above `SmartObjectCleanup`):
+**The fix** (**L7613–L7762**, four functions above `SmartObjectCleanup`):
 
-- `QSMC_DeclutterExcess(owned,cap)` (**L7541**) — PURE. 0 at or under the cap
+- `QSMC_DeclutterExcess(owned,cap)` (**L7546**) — PURE. 0 at or under the cap
   (the cap is inclusive), 0 for a non-positive cap or count, else `owned-cap`.
-- `QSMC_OldestSlot(times[],taken[])` (**L7640**) — PURE. The oldest free slot by
+- `QSMC_OldestSlot(times[],taken[])` (**L7645**) — PURE. The oldest free slot by
   the object's **own anchor time** (no price, no history, no symbol assumption);
   ties go to the lower index so one pass is reproducible; `-1` when none is left;
   a shorter mask bounds the scan, so a size mismatch can never read past either
   array.
-- `QSMC_CountOwnedObjects()` (**L7657**) — counts `PFX`-owned objects only, using
+- `QSMC_CountOwnedObjects()` (**L7662**) — counts `PFX`-owned objects only, using
   the same enumerate-the-chart idiom `QSMC_ApplyVisualPolicy()` already uses,
   once per new bar.
-- `QSMC_DeleteOldestFamily(prefix,want)` (**L7673**) — deletes **at most `want`**
+- `QSMC_DeleteOldestFamily(prefix,want)` (**L7678**) — deletes **at most `want`**
   objects of one family, **oldest first**, of any type, and returns how many
   really went. Two passes over the object list, three arrays sized once outside
   any loop, each slot marked taken before it is deleted.
 
-The cap block (**L7681**) keeps the cap value itself untouched
+The cap block (**L7686**) keeps the cap value itself untouched
 (`InpMaxChartObjects`, else 900 with Clean and 1200 without), keeps the family
 priority order, and now hands each family the *remaining* budget. If the four
 decoration families cannot cover the excess it prints that plainly instead of
@@ -1072,17 +1072,17 @@ reaching for anything else: entry marks, the dashboard and every other family ar
 the cap value and its `isNewBar` cadence are identical, `InpSmartObjectManagement`
 still gates the whole function, and `PrepareDynamicRedraw()` still clears its
 families wholesale — that is a redraw in the same pass, not a cap. Each of the four
-families has exactly one creation site (**L27399** `ZONE_` box, **L27417**
-`STRUCT_` text, **L27431** `OB_` box, **L27464** `FVG_` box), so dropping the
+families has exactly one creation site (**L27405** `ZONE_` box, **L27423**
+`STRUCT_` text, **L27437** `OB_` box, **L27470** `FVG_` box), so dropping the
 `OBJ_RECTANGLE` filter lets `STRUCT_` finally contribute and cannot catch a
 bystander.
 
-**Self-test.** `QSMC_DeclutterSelfTest()` (**L7715**) runs eleven deterministic
+**Self-test.** `QSMC_DeclutterSelfTest()` (**L7720**) runs eleven deterministic
 checks (DC-1…DC-11) over the two pure cores only — under cap, at cap, **one over
 the cap costs exactly one object**, the excess is the difference, non-positive cap,
 non-positive count, age order, a deliberate tie, a taken slot skipped, all slots
 taken, and an empty list. No chart, no object list, no terminal state. Hooked into
-the file's existing `InpMTEERunSelfTest` block (**L15056**, after the journal's).
+the file's existing `InpMTEERunSelfTest` block (**L15061**, after the journal's).
 
 **Contract suite.** `tools/test_declutter_cap.py` (**CI step 36**) pins all of the
 above, including the negative claims that matter: no `ObjectsDeleteAll`, no
@@ -1105,14 +1105,14 @@ authorise or block the other. This section records what the code actually does,
 because a negative result that is not written down gets re-investigated — or
 worse, believed the other way.
 
-**Verdict: no defect.** `TacticalAuthorityGate()` (**L31330**) and the pure order
-it hands its facts to, `TacticalAuthorityDecide()` (**L31247**), are per-side at
+**Verdict: no defect.** `TacticalAuthorityGate()` (**L31336**) and the pure order
+it hands its facts to, `TacticalAuthorityDecide()` (**L31253**), are per-side at
 every step:
 
 | Step | Evidence | Per-side? |
 |---|---|---|
-| DSE terminal plan | `TacticalScenarioTerminal(bull,…)` **L31187** — mirrored halves; the BUY half reads only `g_scn_buy`, the SELL half only `g_scn_sell`, and both test the same five conditions | yes |
-| DSE live plan | `TacticalScenarioLive(bull,…)` **L31216** — same mirrored structure, plus the DSE's own `relevant` flag | yes |
+| DSE terminal plan | `TacticalScenarioTerminal(bull,…)` **L31193** — mirrored halves; the BUY half reads only `g_scn_buy`, the SELL half only `g_scn_sell`, and both test the same five conditions | yes |
+| DSE live plan | `TacticalScenarioLive(bull,…)` **L31222** — same mirrored structure, plus the DSE's own `relevant` flag | yes |
 | Core blacklist | `IsSameIdeaAsBlacklisted(bull,…)` **L7069** — `string dir=is_buy?"BUY":"SELL"` (L7076), entries not naming that side are skipped (L7082), and the centre-price match must also agree on the side (L7086) | yes |
 | Every reason an operator reads | `string side=(bull?"BUY":"SELL")` and all four branches quote it | yes |
 | Precedence | terminal DSE → blacklisted idea (exempt when `src==1`) → stale bias-only trigger (exclusive bound, unknown age never guessed) → CONTEXT → OK as the fall-through | — |
@@ -1128,7 +1128,7 @@ refused"*), and it is the only writer of `g_mtf_entry_blocked=true`.
 **The CONTEXT case, which is where the suspicion was reasonable.** A bias-only
 direction (`src==2`) with no live DSE scenario is downgraded to `CONTEXT`, and the
 fact *is still handed to the arbiter*. That is deliberate and documented in the
-code itself (**L31298–L31305**): *"the arbitration layer already refuses to trade
+code itself (**L31304–L31311**): *"the arbitration layer already refuses to trade
 on it ('the MTF trigger alone is not a location fact')… The fact is STILL handed to
 the arbiter, so its own explained refusal is unchanged."* Verified in
 `MQL5/Include/QSMC/QSMC_Root.mqh`: `BuildTacticalCandidate` enforces **LOCATION
@@ -1175,7 +1175,7 @@ goes*:
 | Part C | What it pins |
 |---|---|
 | C1 | the indicator builds exactly one `STacticalFact` (L5955) and feeds the arbiter exactly once (L5966), both after the gate (**L5856**) and before the entry line is drawn (L5974), all ten fields, and that the fact carries **no** authority verdict |
-| C2 | the include's own refusal of a location-less hint: LOCATION FIRST (R1), `zone_reach_atr`, `BETWEEN ZONES`, *"the MTF trigger alone is not a location fact"*, direction taken from the closed-bar reaction fact, the hint *"only allowed to agree with it"* — plus the two source comments (L31300, L31302–L31303) that make the hand-over deliberate rather than an oversight |
+| C2 | the include's own refusal of a location-less hint: LOCATION FIRST (R1), `zone_reach_atr`, `BETWEEN ZONES`, *"the MTF trigger alone is not a location fact"*, direction taken from the closed-bar reaction fact, the hint *"only allowed to agree with it"* — plus the two source comments (L31306, L31308–L31309) that make the hand-over deliberate rather than an oversight |
 | C3 | `g_mtf_entry_blocked=true` has exactly one writer and `g_tac_dir=bull?1:-1;` exactly one publisher (L5901), and clearing zeroes the resolver's tactical leg |
 | C4 | the blacklist veto is per-side *inside the callee*: the direction word, the `StringFind` skip, the `g_blacklist_zone_type` agreement, the horizon, and the empty-list short circuit |
 | C5 | the open decision, pinned as the current state: the tactical leg reads `g_tac_dir` (L6046) and consults no authority verdict |
@@ -1203,13 +1203,13 @@ the one thing that was not.
 **Already sound — checked, not assumed.** The data path is hardened and stays that
 way: `CopyBuffer` results are compared against the requested count, retried a
 bounded number of times and otherwise invalidated to `EMPTY_VALUE` rather than left
-stale (**L15479–16283**, **L23510–24820**, **L43360–45328**); every indicator handle
-is tested against `INVALID_HANDLE` at init (**L14884–15553**, **L14898**,
-**L14918–15587**); the dispatcher's distance limit is sanitised
-(`MathIsValidNumber`, **L41863**); the cooldown is clamped into `0…10000`
-(**L41685**), so a negative input cannot mute a channel forever; and the
+stale (**L15484–16283**, **L23516–24820**, **L42900–45328**); every indicator handle
+is tested against `INVALID_HANDLE` at init (**L14889–15553**, **L14903**,
+**L14923–15587**); the dispatcher's distance limit is sanitised
+(`MathIsValidNumber`, **L41403**); the cooldown is clamped into `0…10000`
+(**L41225**), so a negative input cannot mute a channel forever; and the
 one-directional-alert-per-closed-bar rule is deliberate and documented at
-**L23455**. Nothing in this list was changed.
+**L23461**. Nothing in this list was changed.
 
 **The defect that was real.** Both alert paths called the terminal's channel
 functions and **threw the answer away**:
@@ -1217,14 +1217,14 @@ functions and **threw the answer away**:
 | Path | Before | Consequence |
 |---|---|---|
 | quant events | `SendNotification(pm);` and `if(sound) PlaySound("alert.wav");` | a terminal with no MetaQuotes ID, or a chart whose `Sounds/` folder lacks `alert.wav`, produced *silence* — indistinguishable from "no setup" |
-| primary dispatcher | `if(push) SendNotification(message);` and `if(sound) PlaySound("alert.wav");` | the same, on the path that also consumes the bar's one-alert claim first (**L41985**), so the alert was gone for that bar with no trace |
+| primary dispatcher | `if(push) SendNotification(message);` and `if(sound) PlaySound("alert.wav");` | the same, on the path that also consumes the bar's one-alert claim first (**L41525**), so the alert was gone for that bar with no trace |
 
 That is the same class of failure as defect F: the system knew something the
 operator needed and did not say it. `Alert()` is `void` in MQL5, so the popup has
 no answer to consume and its call is left as a plain call — wrapping it in a
 condition would not compile, and the contract suite asserts that nobody tries.
 
-**The fix.** Two zero-line-delta edits (**L23464–24771**, **L41992–43884**): the
+**The fix.** Two zero-line-delta edits (**L23470–24771**, **L41532–43884**): the
 return value is consumed, and a refusal prints one diagnostic line. No new input —
 the diagnostics ride on switches that already existed (`InpDebugLog` for the quant
 path, `InpAlertDispatcherLog` for the dispatcher), so the file still declares
@@ -1232,7 +1232,7 @@ path, `InpAlertDispatcherLog` for the dispatcher), so the file still declares
 failure can be seen.
 
 **Why only one path clamps its push text.** The quant path accepts arbitrary
-caller strings and clamps to 240 characters (**L23463**). The dispatcher's text is
+caller strings and clamps to 240 characters (**L23469**). The dispatcher's text is
 composed by `AlertCompactLine()` from bounded parts, and that bound is now measured
 rather than assumed: the longest literals its three sources can emit are 37
 (`RXN_ExecReason`), 20 (`RXN_NeedsText`) and 12 (`AlertInvalidationText`)
@@ -1331,13 +1331,13 @@ checks), so changing one is a visible act that must edit this section too.
 ### C3 — the score weights sum to 1.10, and a gate reads that score
 
 Measured, not quoted: summing the decimal literals of both branches of the
-aggregation gives **1.1000** in each — the institutional branch (**L21162–22565**)
-and the default branch (**L21179–22576**). Both then clamp to `0…100`
-(**L21175** / **L21189**), and that clamp is what hides the scale.
+aggregation gives **1.1000** in each — the institutional branch (**L21168–22565**)
+and the default branch (**L21185–22576**). Both then clamp to `0…100`
+(**L21181** / **L21195**), and that clamp is what hides the scale.
 
 The consequence is concrete, and it is **not** display-only: `final_score` becomes
-`conf`, and `if(conf<EffMinConfidenceScore())` rejects the entry (**L21274–22673**).
-`EffMinConfidenceScore()` (**L19486–20448**) returns `InpMinConfidenceScore`
+`conf`, and `if(conf<EffMinConfidenceScore())` rejects the entry (**L21280–22673**).
+`EffMinConfidenceScore()` (**L19492–20448**) returns `InpMinConfidenceScore`
 (default **75**) and applies no compensation of any kind. So:
 
 | | reads as | actually admits |
@@ -1357,13 +1357,13 @@ saturates at 100.
 
 ### C4 — two free points exist, and the confluence engine already neutralises them
 
-Verified at the source: `ScoreSession()` (**L19263–19051**) falls through to
+Verified at the source: `ScoreSession()` (**L19269–19051**) falls through to
 `return 30.0;` when no session matched — free credit for absent evidence — and
-`ScoreHTF()` (**L19272–19057**) returns **50.0** twice, for "bias disabled" and for
+`ScoreHTF()` (**L19278–19057**) returns **50.0** twice, for "bias disabled" and for
 "no higher-timeframe structure". Both feed the **legacy** weighted score.
 
 The engine built in this pass does not inherit them: `CF_Update`
-(**L28609–28541**) detects the floor (`sess_raw>CF_SESSION_NO_EVIDENCE+0.001`) and
+(**L28615–28541**) detects the floor (`sess_raw>CF_SESSION_NO_EVIDENCE+0.001`) and
 zeroes that pillar, and it reads `g_htf_bias` directly rather than calling
 `ScoreHTF()` at all. Both checks are pinned. So C4 is **closed by mitigation**: the
 two functions are untouched (and pinned byte-for-byte) because editing them would
@@ -1372,7 +1372,7 @@ score itself is ever revisited.
 
 ### C1 — a textbook doji passes the entry gate as a pin bar
 
-The pin-bar branch of `MTF_SniperEvaluateEntryTriggers` (**L46315–46070**) reads
+The pin-bar branch of `MTF_SniperEvaluateEntryTriggers` (**L45855–46070**) reads
 `bull_pin=(lower_wick>=0.50*c_range && c_close>=c_open)`, and `c1_candle_inside`
 never consults the body. With the example from §8 — body/range `(95,100,90,95)`,
 i.e. body `0`, range `10`, lower wick `5` — the test passes **exactly at its
@@ -1422,7 +1422,7 @@ with `[ \t]+` because it was spanning newlines and matching 519 of 583 lines.
 | `InpScalpShowOnDashboard` | L913 | "add the advisory line to the tooltip" | no scalping row exists in the tooltip |
 | `InpDockDashboard` | L1295 | legacy | nothing (label already said so) |
 | `InpPanelsStartCollapsed` | L1300 | legacy | nothing (label already said so) |
-| `InpShowGateAudit` | L1364 | "dashboard: per-gate survival + top blocker" | `SignalGateAuditLine()` is only **printed**, at L15746, gated by `InpGateAuditLogEveryBars`; `GateAuditTopBlocker()` also feeds the idle note at L42076. No dashboard row. |
+| `InpShowGateAudit` | L1364 | "dashboard: per-gate survival + top blocker" | `SignalGateAuditLine()` is only **printed**, at L15751, gated by `InpGateAuditLogEveryBars`; `GateAuditTopBlocker()` also feeds the idle note at L41616. No dashboard row. |
 | `InpAlertOnEntryPreview` | L1381 | legacy | nothing (label already said so) |
 | `InpShowEntryQualityPanel` | L1544 | "Show STRUCTURAL/CONTEXT/EXECUTION/GEOMETRY rows" | those rows are not built |
 
@@ -1484,8 +1484,8 @@ that the live path replaced (`SelectEntryOB`, `SelectEntryFVG`,
 `RunBellmanFordCausalPath`, `RunBeamCausalPath`), PMI internals, text and colour
 helpers, and three self-tests nothing invoked (`PMI_SelfTest`, `RXN_SelfTest`,
 `PMI_StructDedupeCheckInvariants`). The live chart is **`DrawQuantumDashboard`**
-(definition **L32789**), called from `OnCalculate` at **L16022** and from
-`RedrawAllPanels` at **L29063**; the per-panel drawers predate it.
+(definition **L32795**), called from `OnCalculate` at **L16028** and from
+`RedrawAllPanels` at **L29069**; the per-panel drawers predate it.
 
 **Two cross-checks make the number believable:** none of the 95 appears in
 `MQL5/Include/QSMC/QSMC_Root.mqh` (0 hits, so the include cannot be calling them) and
@@ -1592,7 +1592,7 @@ them gone from the dialog as well, that is one more commit and the same repin.
 - `test_docs_freshness.py` used to require the literal `3740/3740` in this document —
   which is how a stale number survives a 100-line growth spurt. It now compares the
   doc's brace count against the file's.
-- At the v6.6.24 P0-3 fix the file reported braces **3720/3720**. The unreleased AUDIT-A2 playbook work grew the file to **3820/3820**; the v6.6.25 missed-trade fixes (seven default-OFF switches, chain-kind buffer 26) grew it to **3907/3907**; the v6.6.26 ZONE INTELLIGENCE section grew it to **3952/3952**; the F7 fix that moved the `QSMC_SilentReader()` accessor into the `QSMC_Types.mqh` host hook then took it back to **3906/3906** — one balanced pair left this file; the AUDIT-F8-2 per-pass invariant verdict (2026-12-03) added **14/14**, to **3920/3920** while its line count stayed at 46 847, because `nadir2.mq5` now supplies only the *condition* (`#define QSMC_SILENT_READER_FLAG`) and the header emits the function — and the `L####` citations here were re-anchored to v6.6.25 through the same window locator (`tools/pinmap.py`) — except §11.3–§11.7, whose citations are coordinates in the snapshot each audit suite is pinned against (`tools/pinmap.json`) and are asserted verbatim by those suites, so they stay as written. The line citations
+- At the v6.6.24 P0-3 fix the file reported braces **3720/3720**. The unreleased AUDIT-A2 playbook work grew the file to **3820/3820**; the v6.6.25 missed-trade fixes (seven default-OFF switches, chain-kind buffer 26) grew it to **3907/3907**; the v6.6.26 ZONE INTELLIGENCE section grew it to **3952/3952**; the F7 fix that moved the `QSMC_SilentReader()` accessor into the `QSMC_Types.mqh` host hook then took it back to **3906/3906** — one balanced pair left this file; the AUDIT-F8-2 per-pass invariant verdict (2026-12-03) added **14/14**, to **3955/3955** while its line count stayed at 46 847, because `nadir2.mq5` now supplies only the *condition* (`#define QSMC_SILENT_READER_FLAG`) and the header emits the function — and the `L####` citations here were re-anchored to v6.6.25 through the same window locator (`tools/pinmap.py`) — except §11.3–§11.7, whose citations are coordinates in the snapshot each audit suite is pinned against (`tools/pinmap.json`) and are asserted verbatim by those suites, so they stay as written. The line citations
   in this document were refreshed against the same locator the suite uses and the
   suite is green. The grouped display-only dashboard added in this pass adds 394 lines and
   35 balanced braces; it changes no input, buffer, enum, preset or execution rule.
@@ -1613,8 +1613,8 @@ file-scope variables lost their last reader when the dead functions went:
 `g_pmi_panel_height` (L2289), the five badge/stack integers at L2301–L2303,
 `g_last_mtf_entry_id` (L2383), `g_mtf_last_confirm_bar` (L2390),
 `g_last_mtf_preview_bar` (L2392), `g_mtf_event_time` (L3877 as `[]`),
-`g_mtf_avail_time` (L3878 as `[]`), `g_pmi_panel_ticks` (L12932) and
-`g_pmi_panel_last_closed` (L12933). `g_last_mtf_*` had already been recorded as dead
+`g_mtf_avail_time` (L3878 as `[]`), `g_pmi_panel_ticks` (L12937) and
+`g_pmi_panel_last_closed` (L12938). `g_last_mtf_*` had already been recorded as dead
 in `docs/QSMC_V6.6.10_TACTICAL_AUTHORITY.md` §7 and were never removed.
 
 **Deleting the lines was the wrong move, and the measurement said so.** A 14-line
@@ -1715,12 +1715,12 @@ building a second SL/TP model beside `MTF_SniperComputeTradeManagement`.
 
 ## 15. AUDIT-NS1 (2026-12-02): the news filter fails closed
 
-`MTF_SniperIsNewsBlackout()` is now defined at **L46169** and delegates its
-verdict to the pure, host-executed helpers `SNIPER_NewsInWindow()` (L46155) and
-`SNIPER_NewsDecide()` (`L46155`). The three fail-open answers the old
+`MTF_SniperIsNewsBlackout()` is now defined at **L45709** and delegates its
+verdict to the pure, host-executed helpers `SNIPER_NewsInWindow()` (L45695) and
+`SNIPER_NewsDecide()` (`L45695`). The three fail-open answers the old
 body gave - `g_is_backtest`, an empty or unsynced calendar, and an unreadable
 event - are now `SNIPER_NEWS_UNAVAILABLE`, which blocks entries. See
 `docs/AUDIT_2026-12-02.md` finding NS1 and `tools/test_news_failclosed.py`.
 
-Current file facts: braces **3919/3919**, 47037 lines. Earlier counts in this document
+Current file facts: braces **3955/3955**, 47498 lines. Earlier counts in this document
 are historical snapshots of the release named beside them.

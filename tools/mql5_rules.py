@@ -70,6 +70,23 @@ prove that the whole class of mistake that broke the first build is gone.
                      USE, so its line number points at the wrong place. The fix
                      is always the same: braces around the body.
                      This happened twice in v6.6.8 (`eb_txt`, `eb2_txt`).
+  D19 decl-order     an identifier is USED in the file body before it is
+                     DECLARED. MQL5 reads ONE translation unit top to bottom and
+                     has no hoisting, so this is a hard error, not a warning:
+                     MetaEditor answers `SZniZone g_zni_top[];` with
+                     "'SZniZone' - unexpected token, probably type is missing?"
+                     followed by "'g_zni_top' - semicolon expected", and then
+                     every USE of the type for the next thousand lines
+                     ("undeclared identifier", "'[' - array required",
+                     "declaration without type") - 60 errors from four
+                     declarations that were simply in the wrong place.
+                     WHY IT SLIPPED THROUGH: the late includes at the foot of
+                     nadir2.mq5 (QSMC_ChartLayers.mqh, QSMC_ZoneIntel.mqh) are
+                     spliced at their #include line, and every host-compiled
+                     test in tools/ concatenated the file list up front, so the
+                     type existed "early" in the test build and never in F7.
+                     Reported for the host body and every header; the check is
+                     per translation unit, in real include order.
   D16 builtin-arity  a built-in file function called with the wrong number of
                      arguments. MetaEditor prints the real signature right
                      under the error: `bool FileMove(const string,int,const
@@ -519,7 +536,274 @@ DECL_HEAD_RE = re.compile(r'^(?:(?:const|static|input|sinput|extern)\s+)*(?:unsi
 DECL_ITEM_RE = re.compile(r'^[A-Za-z_]\w*(?:\s*\[[^\]]*\])?\s*(?:=\s*\S.*)?$')
 
 
-def check_unit(files, types=None, base=None):
+
+# --------------------------------------------------------------------------
+# D19: declaration order
+# --------------------------------------------------------------------------
+# A declaration HEAD: type, optional pointer/reference, name, then one of
+# '(', '[', '=', ';', ',' or '{'. The type is either a built-in or any
+# identifier the translation unit declares as a struct/class/enum/typedef.
+# Multi-declarator statements (`double a=0,b=2;`) are read from the tail of
+# each comma too, which is why DECL_TAIL_RE exists.
+D19_TYPE = (r'(?:unsigned\s+)?(?:void|ulong|uint|long|int|short|ushort|uchar|char|'
+            r'double|float|bool|string|datetime|color)')
+D19_HEAD_RE = re.compile(
+    r'(?<![\w.])(' + D19_TYPE + r'|[A-Za-z_]\w*)\s*(?:\*+\s*|&\s*)?'
+    r'\b([A-Za-z_]\w*)\s*(?:\(|\[|=|;|,|\{)')
+D19_TAIL_RE = re.compile(r'(?:^|,)\s*(?:\*+\s*|&\s*)?\b([A-Za-z_]\w*)\s*(?:\(|\[|=|;|,|\{)')
+D19_NOT_A_TYPE = {"return", "else", "case", "goto", "new", "delete", "throw",
+                  "if", "while", "for", "switch", "do", "sizeof"}
+D19_NOT_A_NAME = {"return", "if", "else", "while", "for", "switch", "do", "case",
+                  "break", "continue", "new", "delete", "sizeof", "true", "false"}
+D19_USE_RE = re.compile(r'(?<![\w.@#])([A-Za-z_]\w*)')
+D19_TYPE_RE = re.compile(D19_TYPE)
+
+
+def _depth_prefix(code):
+    """depth BEFORE each character: 0 = file scope."""
+    out, d = [0], 0
+    for ch in code:
+        if ch == '{':
+            d += 1
+        elif ch == '}':
+            d = max(0, d - 1)
+        out.append(d)
+    return out
+
+
+def _paren_prefix(code):
+    """parenthesis depth BEFORE each character: 0 = not in an argument list.
+
+    A function SIGNATURE sits at brace depth 0, so without this a reference
+    PARAMETER (`string &out`) is indistinguishable from a global by brace depth
+    alone - which is how the first version of D19 reported 4 800 "globals" that
+    were really parameters."""
+    out, d = [0], 0
+    for ch in code:
+        if ch == '(':
+            d += 1
+        elif ch == ')':
+            d = max(0, d - 1)
+        out.append(d)
+    return out
+
+
+def find_inc_root(main):
+    """The `MQL5/Include` directory this unit resolves `<QSMC/...>` against."""
+    d = os.path.dirname(os.path.abspath(main))
+    for _ in range(6):
+        cand = os.path.join(d, "MQL5", "Include")
+        if os.path.isdir(cand):
+            return cand
+        d = os.path.dirname(d)
+    return os.path.join(os.path.dirname(os.path.abspath(main)), "MQL5", "Include")
+
+
+INCLUDE_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+[<"]([^">]+)[>"]', re.M)
+
+
+def unit_order(main, inc_root):
+    """Splice the translation unit the way the MQL preprocessor does.
+
+    Returns (order, spans): `order` is the list of files in the order their text
+    enters the unit, and `spans[path]` is a list of (seg_start, seg_end,
+    unit_start) - the byte ranges of that file's text and where each lands in
+    the spliced unit. A file included twice (include guards) enters once.
+
+    THIS is the model D19 must use. The naive "host first, then every header"
+    order reports `#include` at line 687 as coming AFTER line 15133, and it is
+    what let the v6.6.26 zone-intelligence block sit 12 000 lines above the
+    header that declares it while every offline check stayed green.
+    """
+    order, spans = [], {}
+    seen = set()
+    counter = [0]
+
+    def splice(path, depth=0):
+        key = os.path.abspath(path)
+        if key in seen or depth > 40:
+            return
+        seen.add(key)
+        order.append(path)
+        segs = spans.setdefault(path, [])
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                src = f.read()
+        except OSError:
+            return
+        pos = 0
+        for m in INCLUDE_RE.finditer(src):
+            segs.append((pos, m.start(), counter[0]))
+            counter[0] += m.start() - pos
+            rel_inc = m.group(1).replace("\\", "/")
+            target = None
+            for cand in (os.path.join(inc_root, rel_inc),
+                         os.path.join(os.path.dirname(path), rel_inc),
+                         os.path.join(inc_root, "QSMC", os.path.basename(rel_inc))):
+                if os.path.isfile(cand):
+                    target = cand
+                    break
+            if target:
+                splice(target, depth + 1)
+            pos = m.end()
+        segs.append((pos, len(src), counter[0]))
+        counter[0] += len(src) - pos
+
+    splice(main)
+    return order, spans
+
+
+def unit_pos(spans, path, offset):
+    """Where a byte of `path` lands in the spliced translation unit."""
+    for a, b, base in spans.get(path, []):
+        if a <= offset < b:
+            return base + (offset - a)
+    segs = spans.get(path)
+    if not segs:
+        return offset
+    a, b, base = segs[-1]
+    return base + max(0, offset - a)
+
+
+def decl_order(files, codes, rel, raws=None, spans=None):
+    """files: absolute paths of ONE translation unit, in include order.
+
+    Only three kinds of name are checked, because only they are read strictly
+    top-to-bottom by MetaEditor:
+
+      * TYPE names (struct / class / enum / union / interface / typedef) -
+        checked at every depth, since `SZniZone z;` inside a function body is
+        just as fatal as a global of that type;
+      * MACRO names (#define) - checked at every depth; a macro cannot be
+        shadowed by a local, so there is no ambiguity to excuse it;
+      * enum MEMBERS - checked at every depth, for the same reason;
+      * GLOBAL VARIABLES - checked at file scope and, for the project's `g_*`
+        convention, inside function bodies too. A local declaration of the same
+        name would make the in-body case a false positive, so the prefix IS the
+        licence: no local in this project is named `g_something`.
+
+    FUNCTIONS are deliberately NOT checked: MQL5 resolves a call to a function
+    defined later in the same file, so flagging that would be a false positive
+    on every mutually recursive pair in the project.
+    """
+    errs = []
+    raws = raws or {}
+    spans = spans or {}
+
+    def line(path, offset):
+        return _line_of(codes[path], offset)
+
+    type_decl, macro_decl, member_decl, global_decl = {}, {}, {}, {}
+
+    def note(bag, name, n, off):
+        bag.setdefault(name, []).append((n, off, unit_pos(spans, files[n], off)))
+
+    for n, p in enumerate(files):
+        code = codes[p]
+        dp = _depth_prefix(code)
+        pp = _paren_prefix(code)
+
+        for m in re.finditer(r'\b(?:struct|class|interface|union|enum)\s+([A-Za-z_]\w*)', code):
+            before = code[:m.start()].rstrip()[-1:]
+            if before not in (";", "{", "}", ""):
+                continue                      # `struct S x;` uses the type, not *declare* it
+            note(type_decl, m.group(1), n, m.start())
+        for m in re.finditer(r'\btypedef\b[^;]*?\b([A-Za-z_]\w*)\s*;', code):
+            note(type_decl, m.group(1), n, m.start(1))
+
+        # enum members, anchored to the enum's own position
+        for m in re.finditer(r'\benum\s+(?:[A-Za-z_]\w*)?\s*\{', code):
+            close = match_paren(code.replace('{', '(', 1), m.end() - 1) if False else None
+            i = m.end() - 1
+            depth, j = 0, i
+            while j < len(code):
+                if code[j] == '{':
+                    depth += 1
+                elif code[j] == '}':
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            for mm in re.finditer(r'(?:^|,)\s*([A-Za-z_]\w*)\s*(?:=|,|\}|$)', code[i + 1:j]):
+                note(member_decl, mm.group(1), n, m.start())
+
+        # global variables: file scope, and the name is not followed by '('
+        for m in D19_HEAD_RE.finditer(code):
+            ty, name = m.group(1), m.group(2)
+            if ty in D19_NOT_A_TYPE or name in D19_NOT_A_NAME:
+                continue
+            if ty not in type_decl and not D19_TYPE_RE.match(ty) and ty != "void":
+                continue
+            if dp[m.start(2)] != 0 or pp[m.start(2)] != 0:
+                continue
+            after = code[m.end(2):m.end(2) + 40].lstrip()
+            if after.startswith('('):
+                continue                      # a function definition or prototype
+            end = code.find(';', m.end(2))
+            if end > 0 and '=' in code[m.end(2):end]:
+                note(global_decl, name, n, m.start(2))
+                for t2 in D19_TAIL_RE.finditer(code[m.end(2):end]):
+                    note(global_decl, t2.group(1), n, m.end(2) + t2.start(1))
+            else:
+                note(global_decl, name, n, m.start(2))
+
+        for mm in re.finditer(r'^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)', raws.get(p) or "", re.M):
+            note(macro_decl, mm.group(1), n, mm.start(1))
+
+    def before(bag, name, n, off):
+        return min(x[2] for x in bag[name]) <= unit_pos(spans, files[n], off)
+
+    # SCOPE OF THE CHECK, as the F7 transcript of v6.6.26 defines it:
+    #   * a name declared later in the SAME file is fine - MetaEditor reported
+    #     nothing for `SMVPProfile p=...` at line 31 250 declared at 35 945;
+    #   * a name that arrives from an #include which is spliced AFTER the use
+    #     is NOT fine - that is `SZniZone`/`ZNI_KIND_*` from QSMC_ZoneIntel.mqh
+    #     at line 47 130 read at 35 150, and it cost 102 errors.
+    # So only a later-in-unit declaration from a DIFFERENT file is reported.
+    #
+    # GLOBAL VARIABLES are deliberately NOT checked. The v6.6.26 F7 transcript
+    # is the proof: `g_mvp_active` is read at line 27 644 and declared at
+    # 35 982, and MetaEditor reported NOTHING before line 34 757 - MQL5 resolves
+    # a global variable wherever it is declared. A TYPE, a MACRO and an ENUM
+    # MEMBER get no such treatment, and those are exactly the three that
+    # produced the 102 errors.
+    checks = ((type_decl, "type", True), (member_decl, "enum member", True),
+              (macro_decl, "macro", True))
+
+    for n, p in enumerate(files):
+        code = codes[p]
+        dp = _depth_prefix(code)
+        for m in D19_USE_RE.finditer(code):
+            name = m.group(1)
+            if name in D19_NOT_A_NAME:
+                continue
+            for bag, kind, any_depth in checks:
+                if name not in bag or before(bag, name, n, m.start()):
+                    continue
+                if not any_depth:
+                    if dp[m.start()] != 0 and not name.startswith("g_"):
+                        continue
+                first = min(bag[name], key=lambda x: x[2])
+                if first[0] == n:
+                    continue                  # same file: MQL5 resolves it
+                errs.append("%s:%d  D19 decl-order: the %s '%s' is used here but "
+                            "first declared at %s:%d - which comes LATER in the "
+                            "spliced translation unit. MQL5 reads it top to bottom "
+                            "with no hoisting, so this is an error ('undeclared "
+                            "identifier'), not a warning. Move the declaration above "
+                            "its first use, or move the #include above it."
+                            % (rel(p), line(p, m.start()), kind, name,
+                               rel(files[first[0]]), line(files[first[0]], first[1])))
+                break
+    return errs
+
+
+def _line_of(code, offset):
+    return code.count(NL, 0, offset) + 1
+
+
+
+def check_unit(files, types=None, base=None, inc_root=None):
     """files: ordered absolute paths of ONE translation unit.
     Returns (errors, warnings, types)."""
     errs, warns = [], []
@@ -1035,6 +1319,10 @@ def check_unit(files, types=None, base=None):
                                     vm.group(1), vm.group(2), vm.group(3) or "0",
                                     ref[0], ref[1], ref[2]))
 
+    # ---- D19 --------------------------------------------------------------
+    _o, _spans = unit_order(files[0], inc_root or find_inc_root(files[0]))
+    errs.extend(decl_order(files, codes, rel, raws, _spans))
+
     return errs, warns, types
 
 
@@ -1098,7 +1386,7 @@ def main(argv):
     reported = set()                                # a shared .mqh is in 2 units
     if not quiet:
         print("=" * 74)
-        print(" MQL5 DIALECT RULES D1-D16  root: %s" % root)
+        print(" MQL5 DIALECT RULES D1-D19  root: %s" % root)
         print("=" * 74)
     for label, relp in UNITS:
         path = os.path.join(root, relp)
@@ -1106,7 +1394,7 @@ def main(argv):
             print("  skip  %-38s (%s missing)" % (label, relp))
             continue
         files = closure(path, inc)
-        errs, warns, types = check_unit(files, types, root)
+        errs, warns, types = check_unit(files, types, root, inc)
         fresh_e = [e for e in errs if e not in reported]
         fresh_w = [w for w in warns if w not in reported]
         reported.update(fresh_e)

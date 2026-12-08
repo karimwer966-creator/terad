@@ -364,28 +364,28 @@
      "wide": "input int InpRetestTimeoutBars = 40; // was 25; retest window (docs/SIGNAL_VISIBILITY_DIAGNOSIS.md)\ninput double InpRetestMaxDistanceATR = 4.0; // was 2.5; retest reach (docs/SIGNAL_VISIBILITY_DIAGNOSIS.md)\ninput bool InpSmartObjectManagement = true;\ninput bool InpLogLifecycleTransitions = false;\n"
     },
     "14919": {
-     "line": 15676,
+     "line": 15986,
      "line_text": "if(InpMTEERunSelfTest)",
      "text": "A2_Clear();\nif(InpMTEERunSelfTest)\n{",
      "wide": "RM_Clear();\nA2_Clear();\nif(InpMTEERunSelfTest)\n{\nstring mtee_fail=\"\";"
     },
     "14959": {
-     "line": 15564,
+     "line": 15892,
      "line_text": "QSMC_InitPass(\" Decision journal self-test: PASS (11/11)\");",
      "text": "if(OBS_SelfTest(mtee_fail))\nQSMC_InitPass(\" Decision journal self-test: PASS (11/11)\");\nelse",
      "wide": "Print(\">>> \",QSMC_VERSION_TEXT,\" Scalping strategies self-test: FAIL - \",mtee_fail);\nif(OBS_SelfTest(mtee_fail))\nQSMC_InitPass(\" Decision journal self-test: PASS (11/11)\");\nelse\nPrint(\">>> \",QSMC_VERSION_TEXT,\" Decision journal self-test: FAIL - \",mtee_fail);"
     },
     "14963": {
-     "line": 15568,
+     "line": 15896,
      "line_text": "QSMC_InitPass(\" Declutter cap self-test: PASS (11/11)\");",
      "text": "if(QSMC_DeclutterSelfTest(mtee_fail))\nQSMC_InitPass(\" Declutter cap self-test: PASS (11/11)\");\nelse",
      "wide": "Print(\">>> \",QSMC_VERSION_TEXT,\" Decision journal self-test: FAIL - \",mtee_fail);\nif(QSMC_DeclutterSelfTest(mtee_fail))\nQSMC_InitPass(\" Declutter cap self-test: PASS (11/11)\");\nelse\nPrint(\">>> \",QSMC_VERSION_TEXT,\" Declutter cap self-test: FAIL - \",mtee_fail);"
     },
     "14965": {
-     "line": 15570,
+     "line": 15899,
      "line_text": "Print(\">>> \",QSMC_VERSION_TEXT,\" Declutter cap self-test: FAIL - \",mtee_fail);",
-     "text": "else\nPrint(\">>> \",QSMC_VERSION_TEXT,\" Declutter cap self-test: FAIL - \",mtee_fail);\n}",
-     "wide": "QSMC_InitPass(\" Declutter cap self-test: PASS (11/11)\");\nelse\nPrint(\">>> \",QSMC_VERSION_TEXT,\" Declutter cap self-test: FAIL - \",mtee_fail);\n}\nif(InpUseZRE)"
+     "text": "else\nPrint(\">>> \",QSMC_VERSION_TEXT,\" Declutter cap self-test: FAIL - \",mtee_fail);\nZNI_InitSelfTest();",
+     "wide": "QSMC_InitPass(\" Declutter cap self-test: PASS (11/11)\");\nelse\nPrint(\">>> \",QSMC_VERSION_TEXT,\" Declutter cap self-test: FAIL - \",mtee_fail);\nZNI_InitSelfTest();\n}"
     },
     "15097": {
      "line": 15578,
@@ -630,7 +630,7 @@
      "line": 15600,
      "line_text": "QSMC_InitPass(\" Power-of-3 / Silver-Bullet self-test: PASS (9/9)\");",
      "text": "if(SBP3_SelfTest(mtee_fail))\nQSMC_InitPass(\" Power-of-3 / Silver-Bullet self-test: PASS (9/9)\");\nelse",
-     "wide": "Print(\">>> \",QSMC_VERSION_TEXT,\" MTEE synthetic self-test: FAIL — \",mtee_fail);\nif(SBP3_SelfTest(mtee_fail))\nQSMC_InitPass(\" Power-of-3 / Silver-Bullet self-test: PASS (9/9)\");\nelse\nPrint(\">>> \",QSMC_VERSION_TEXT,\" Power-of-3 / Silver-Bullet self-test: FAIL - \",mtee_fail);"
+     "wide": "Print(\">>> \",QSMC_VERSION_TEXT,\" MTEE synthetic self-test: FAIL \u2014 \",mtee_fail);\nif(SBP3_SelfTest(mtee_fail))\nQSMC_InitPass(\" Power-of-3 / Silver-Bullet self-test: PASS (9/9)\");\nelse\nPrint(\">>> \",QSMC_VERSION_TEXT,\" Power-of-3 / Silver-Bullet self-test: FAIL - \",mtee_fail);"
     },
     "15604": {
      "line": 15604,

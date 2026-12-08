@@ -58,13 +58,9 @@ input bool             InpLayerVolumeDetail    = false; // Volume Profile detail
 input bool             InpLayerOptional        = false; // Optional: previews, history, pivots, sessions, scenarios, research
 input int              InpPrimaryMarkHistory   = 2;     // Previous primary-signal marks kept besides the current one (0-15)
 input int              InpSignalEpisodeGapBars = 3;     // Closed bars without re-publication before the same zone is a NEW signal
-// v6.6.26 (ZONE INTELLIGENCE). The ranking writes these into the decision card,
-// so defaults are what a new chart gets. Per-area erasure is NOT an input: a
-// dead area is removed by rule (see QSMC_ZoneIntel.mqh), never by preference.
-input int              InpZoneIntelTopShown    = 2;      // Ranked reversal areas drawn and printed (1-3)
-input int              InpZoneIntelMinStrength = 35;     // Structural strength below which an area is retired
-input int              InpZoneIntelMaxTouches  = 6;      // A 7th closed-bar touch = exhaustion, retire the area
-input double           InpZoneIntelMinRoomATR  = 1.0;    // Opposing barrier closer than this = retire the area
+// v6.6.26 (ZONE INTELLIGENCE): the four area thresholds are declared in
+// QSMC_ZoneIntel.mqh, next to the ranking that reads them - see the note
+// there. Nothing zone-intel related belongs in this file.
 
 bool QCL_ProfileActive()
 {

@@ -1,5 +1,82 @@
 # Changelog
 
+## v6.6.27 — the F7 fix: the zone-intelligence block was compiled 12 000 lines too early (2026-12-08)
+
+**Branch:** `arena/42094af4-terad` (base `64e2958`, the v6.6.26 merge).<br>
+**Why:** v6.6.26 shipped with 76/76 offline curated checks green, all 88 suites
+green and a byte-identical mirror — and MetaEditor answered **F7 with 102 errors
+and 31 warnings**. This release is that fix, and it is the reason the offline
+gates no longer claim more than they can prove.
+
+### 1. The real cause was one moved block, not 102 bugs
+
+The zone-intelligence section (`ZNI_*`, ~478 lines) sat at **35 108–35 585**,
+immediately after `DrawQuantumDashboard()`. It uses `SZniZone`, `SZniCandidate`,
+`ZNI_CAPACITY`, `ZNI_MAX_TOP` and `ZNI_KIND_*` — all declared by
+`QSMC_ZoneIntel.mqh`, which the host includes at **47 130**. MQL5 reads one
+translation unit top to bottom and does not hoist a **type**: the first
+`SZniZone` at 35 150 is
+`'SZniZone' - unexpected token, probably type is missing?`, and every
+`ZNI_*` signature after it loses its return type
+(`declaration without type`), which is why `list`, `alive`, `c`, `birth_bar`
+and the `ArrayResize` targets were all "undeclared" for the next 230 lines.
+
+`tools/qats_native.py`, `static_check.py`, `mql5_rules.py` and every suite that
+"compiled" this file concatenated the include list up front, so the type
+existed *early* in the test build and never in F7. The block now lives **after**
+the eight tail includes, with forward prototypes for the four functions
+`DrawQuantumDashboard()` calls (`ZNI_Update`, `ZNI_AppendRows`,
+`ZNI_ProfileValid`, `ZNI_HostSessionIdsAgree`) — the same arrangement
+`A2_SelfTest` already used.
+
+### 2. Four genuine defects in the block itself
+
+- `SZniZone g_zni_top[ZNI_MAX_TOP];` → `SZniZone g_zni_top[];`. `ZNI_Rank()`
+  `ArrayResize()`s its output; a fixed array cannot be resized (`35240:
+  ArrayResize ... lvalue required`).
+- `GroupedDashContextText(g_market_direction)` → `...(market_direction)`. That
+  global never existed; the dashboard's own local is `market_direction`
+  (MetaEditor: `undeclared identifier 'g_market_direction'`).
+- The hover tooltip lost its assignment in the one-card merge: `string
+  tooltip="";` followed by fourteen `"text"+value+…` **statements**. Nothing was
+  ever appended (MetaEditor: `result of expression not used`, ×14). The chain is
+  now the initialiser it was always meant to be — so the tooltip surface that
+  the one-card contract promised actually exists.
+- `ZNI_EraseRetired(const SZniZone &alive[], …)` was defined before the type it
+  takes; `ZNI_SelfTest()` was called from `OnInit()` (line 15 901) with no
+  prototype and never at all. Both are declared before use now, and the engine's
+  self-test plus `ZNI_HostSessionIdsAgree()` run at init.
+
+### 3. The four zone-intelligence inputs moved to the module that reads them
+
+`InpZoneIntelTopShown/MinStrength/MaxTouches/MinRoomATR` were declared in
+`QSMC_ChartLayers.mqh` — also a tail include. They now live in
+`QSMC_ZoneIntel.mqh`, beside the ranking that reads them; the input dialog still
+shows the same four defaults (2 / 35 / 6 / 1.0) and the fingerprint manifest
+still hashes 617 entries.
+
+### 4. A new rule, so this class cannot ship again
+
+`tools/mql5_rules.py` gains **D19 decl-order**. It splices the translation unit
+the way the MQL preprocessor does (`#include` in place, guards honoured) and
+reports any **type, macro or enum member** used before the include that declares
+it. Run against the pre-fix tree it reports exactly the F7 family, starting at
+line 35 150. Its scope is set by the F7 transcript itself: a name declared later
+in the *same* file is not flagged (`SMVPProfile` at 31 250 / 35 945 compiled
+silently), only one that arrives from a later `#include`.
+
+`tools/test_f7_2026_12_08.py` (36 checks) replays the four classes: declaration
+order, discarded string statements, phantom globals, duplicate/undeclared
+inputs, engine purity, and the byte-identical mirror.
+
+### What did not change
+
+Display-only contract intact: `indicator_buffers` 27, `indicator_plots` 7, no
+buffer, plot, alert count, gate or execution authority touched; the engine still
+opens no object, order or alert. One card, sized from its widest row, no number
+truncated.
+
+
 ## v6.6.26 — ZONE INTELLIGENCE and the one-card dashboard (2026-12-08)
 
 **Branch:** `arena/1d748d13-terad` (base `acd0fbd`, v6.6.25).<br>

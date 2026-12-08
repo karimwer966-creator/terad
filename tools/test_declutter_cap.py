@@ -141,6 +141,8 @@ CUT, FAMCALL, LEFTOVER  = 7691, 7694, 7705
 FAM_ZONE, FAM_STRUCT, FAM_OB, FAM_FVG  = 27257, 27275, 27289, 27322
 STRUCT_LABEL_CALL = 27277
 GUARD, OBS_HOOK, HOOK_PASS, HOOK_FAIL  = 14919, 14959, 14963, 14965
+# the F7 fix called the zone-intelligence self-test from one line below the
+# declutter hook; the pin stays on the declutter block itself
 ONCALC, SMART_CALL  = 15097, 15570
 DISPLAY_ALLOWS, VISUAL_POLICY  = 39675, 39686
 EXCESS_END, OLDEST_END = pinmap.C(SUITE, fn_end(EXCESS)), fn_end(OLDEST)
@@ -456,9 +458,9 @@ for phrase in ("## 11.7 AUDIT-D1", "InpMaxChartObjects", "QSMC_DeclutterExcess",
                "tools/test_declutter_cap.py", "CI step 36", "583",
                "one object over the cap", "never pruned"):
     check(phrase in DOCX, "K the doc states %r" % phrase)
-check("L7672" in DOCX, "K the doc cites SmartObjectCleanup's definition line (L7672)")
-check("L7541" in DOCX, "K the doc cites the excess core's line (L7541)")
-check("L7681" in DOCX, "K the doc cites the cap value's line (L7681)")
+check("L7677" in DOCX, "K the doc cites SmartObjectCleanup's definition line (L7677)")
+check("L7546" in DOCX, "K the doc cites the excess core's line (L7546)")
+check("L7686" in DOCX, "K the doc cites the cap value's line (L7686)")
 check("L1285" in DOCX, "K the doc cites the cap input's line (L1285)")
 check(re.search(r"run: python3 tools/test_declutter_cap\.py", WFX),
       "K CI runs tools/test_declutter_cap.py")
