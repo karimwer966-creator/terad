@@ -1,5 +1,87 @@
 # Changelog
 
+## v6.6.28 — the ranking now knows WHERE an area is, not just how strong it claims to be (2026-12-08)
+
+**Branch:** `arena/71ae3e14-terad` (base `482ca14`, the v6.6.27 merge).<br>
+**Why:** the owner asked for the system to act as a strong gold analyser that
+finds the strongest **areas of interest**. The audit below is what that question
+turned up in the v6.6.27 zone intelligence. The score was arithmetically honest
+and told you nothing about the one thing that decides whether a gold level is
+worth looking at: *where it sits in the range the market is using.*
+
+### 1. The score could not see location
+
+v6.6.27's 100 points were: strength 30, confluence 20, session 20, HTF
+alignment ±12, freshness 10, reach 8. **Every one of those is a fact about the
+AREA.** None is a fact about *where the area is*. So a supply band sitting on
+the session high and the identical band floating in mid-range scored the same,
+and the card could not tell the operator which one it was showing him.
+
+v6.6.28 adds a fourth kind of evidence and folds it into the same single score:
+
+| fact | range | why it matters on gold |
+|---|---|---|
+| at / near the session extreme, on the side the area trades from | 0 … +10 | a reaction there is a rejection of the range |
+| mid-third of the range, touching neither edge | −8 … 0 | "no-man's land": where the why-did-I-take-that trades live |
+| price on the VWAP side the area's role agrees with | −6 … +4 | demand below VWAP is discount; demand above it is buying the premium |
+| a wick already traded through, a close did not | 0 … +4 | the stop-run has happened; what is left is the reversal |
+
+The term is clamped to −14 … +14, is stated in the breakdown string
+(`loc +12 (edge@session high+below VWAP)`), and is what the new card line
+(`why: …`) is generated from — the card and the arithmetic cannot disagree.
+`InpZoneIntelUseLocation` (default **true**) restores the v6.6.27 score
+bit-for-bit when off.
+
+### 2. An unmeasured fact scores zero, never "good"
+
+`ctx.pd_pos` is **−1 = unknown**, not 0.5; the VWAP term needs both VWAP *and*
+its deviation; the edge term needs a session range. When none is available the
+breakdown says `loc +0 (no range/VWAP)` instead of quietly awarding points.
+This is the single rule that keeps a display from becoming a lie, and it is
+pinned by the engine self-test (ZNI-35).
+
+### 3. PDH/PDL/PWH/PWL and the session extremes are now harvested
+
+`ZNI_HarvestAreas` accepted only `EQH`/`EQL` — it dropped **every other
+liquidity level**, including the prior-day and prior-week extremes the profile
+module already publishes and the session extremes. Those are the pools a gold
+reversal is actually taken from. All of `PDH/PDL/PWH/PWL/SESS_H/SESS_L/BSL/SSL`
+are now read; a high is supply and a low is demand **by role**
+(`c.htf_side=(is_low?1:-1)`), and the prior-period four also carry
+`ZNI_KIND_PD`, which is a second independent kind rather than a re-count of the
+same evidence. A wick-through-close-back-inside (`swept`) is carried through to
+the location term.
+
+### 4. A stated floor: reported, not ranked
+
+`InpZoneIntelMinScore` (default **55**; 0 disables) retires an area with the
+reason `below the display floor - score N of 100`. It is still visible in the
+pass counters — the operator can see that it exists and that the model rejected
+it — but it can never be one of the "strongest". The four v6.6.26 thresholds are
+unchanged: `TopShown=2`, `MinStrength=35`, `MaxTouches=6`, `MinRoomATR=1.0`.
+
+### 5. What was NOT changed
+
+- `opposing_room_atr` is still filled by `ZNI_FillRoom`, D1–D5 keep their order
+  and their numbers, and the module is still **display only** — no buffer, no
+  order, no alert, no push (`test_zone_intel_location.py` pins it).
+- The engine stays pure: no terminal call, no `_Digits`, no `Print`, no host
+  global. Every new fact arrives as a context field.
+- The canonical PDH/PDL is read from `g_pmi_loc`, not recomputed, so there is
+  still one source for a prior-period price.
+
+### 6. Evidence
+
+- `tools/test_zone_intel_location.py` — new suite: the term is bounded, folded
+  into the one score, **says** when location could not be measured, the switch
+  restores the old score, the harvest reads the levels it used to drop, the card
+  states the reason, the section stays display-only, and the header compiles
+  strict with `ZNI_SelfTest` (now **Z1–Z10**) executing.
+- `tools/test_zone_intel.py`, the 90-suite sweep, `pinmap --check`,
+  `check_repo_layout.py`, `check_release_gate.py` (GO) all green.
+- **Still required before this is a fact:** MetaEditor **F7** on the real file,
+  and a chart review. The offline gates do not compile MQL5.
+
 ## v6.6.27 — the F7 fix: the zone-intelligence block was compiled 12 000 lines too early (2026-12-08)
 
 **Branch:** `arena/42094af4-terad` (base `64e2958`, the v6.6.26 merge).<br>

@@ -532,7 +532,7 @@ and did not add one.
 | Existing score state | `g_score.` 74, `final_score` 21, `setup_quality_score` 6 — unchanged | Phase 6 suite |
 | Closed-bar idioms | `rates_total-2` ×12, `ArraySize(g_buf_c)-2` ×3, `g_rates_total-2` ×8 — unchanged | Phases 5 & 6 suites |
 | Dashboard card | **13 candidate rows under the 11-row cap** — no module added a row | `test_dashboard_clarity.py` + Phases 6 & 7 |
-| Version triple | `v6.6.27` / `"6.627"` — moved at v6.6.13 (AUDIT-G1, §11.10) and carried forward by every release since | `check_release_gate.py` G1 |
+| Version triple | `v6.6.28` / `"6.628"` — moved at v6.6.13 (AUDIT-G1, §11.10) and carried forward by every release since | `check_release_gate.py` G1 |
 | Sizing | text only; one formatter; both branches disclaim; no division by zero | Phase 7 suite |
 | Symbol-agnostic | no literal price level in any module core | Phases 2, 3, 5, 7 suites |
 | Enums | 47, all appended — none renumbered (43 at v6.6.13, +2 at v6.6.21, +2 at v6.6.22) | Phase 5 suite |
@@ -1592,7 +1592,7 @@ them gone from the dialog as well, that is one more commit and the same repin.
 - `test_docs_freshness.py` used to require the literal `3740/3740` in this document —
   which is how a stale number survives a 100-line growth spurt. It now compares the
   doc's brace count against the file's.
-- At the v6.6.24 P0-3 fix the file reported braces **3720/3720**. The unreleased AUDIT-A2 playbook work grew the file to **3820/3820**; the v6.6.25 missed-trade fixes (seven default-OFF switches, chain-kind buffer 26) grew it to **3907/3907**; the v6.6.26 ZONE INTELLIGENCE section grew it to **3952/3952**; the F7 fix that moved the `QSMC_SilentReader()` accessor into the `QSMC_Types.mqh` host hook then took it back to **3906/3906** — one balanced pair left this file; the AUDIT-F8-2 per-pass invariant verdict (2026-12-03) added **14/14**, to **3955/3955** while its line count stayed at 46 847, because `nadir2.mq5` now supplies only the *condition* (`#define QSMC_SILENT_READER_FLAG`) and the header emits the function — and the `L####` citations here were re-anchored to v6.6.25 through the same window locator (`tools/pinmap.py`) — except §11.3–§11.7, whose citations are coordinates in the snapshot each audit suite is pinned against (`tools/pinmap.json`) and are asserted verbatim by those suites, so they stay as written. The line citations
+- At the v6.6.24 P0-3 fix the file reported braces **3720/3720**. The unreleased AUDIT-A2 playbook work grew the file to **3820/3820**; the v6.6.25 missed-trade fixes (seven default-OFF switches, chain-kind buffer 26) grew it to **3907/3907**; the v6.6.26 ZONE INTELLIGENCE section grew it to **3952/3952**; the F7 fix that moved the `QSMC_SilentReader()` accessor into the `QSMC_Types.mqh` host hook then took it back to **3906/3906** — one balanced pair left this file; the AUDIT-F8-2 per-pass invariant verdict (2026-12-03) added **14/14**, to **3959/3959** while its line count stayed at 46 847, because `nadir2.mq5` now supplies only the *condition* (`#define QSMC_SILENT_READER_FLAG`) and the header emits the function — and the `L####` citations here were re-anchored to v6.6.25 through the same window locator (`tools/pinmap.py`) — except §11.3–§11.7, whose citations are coordinates in the snapshot each audit suite is pinned against (`tools/pinmap.json`) and are asserted verbatim by those suites, so they stay as written. The line citations
   in this document were refreshed against the same locator the suite uses and the
   suite is green. The grouped display-only dashboard added in this pass adds 394 lines and
   35 balanced braces; it changes no input, buffer, enum, preset or execution rule.
@@ -1722,5 +1722,5 @@ body gave - `g_is_backtest`, an empty or unsynced calendar, and an unreadable
 event - are now `SNIPER_NEWS_UNAVAILABLE`, which blocks entries. See
 `docs/AUDIT_2026-12-02.md` finding NS1 and `tools/test_news_failclosed.py`.
 
-Current file facts: braces **3955/3955**, 47498 lines. Earlier counts in this document
+Current file facts: braces **3959/3959**, 47583 lines. Earlier counts in this document
 are historical snapshots of the release named beside them.

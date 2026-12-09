@@ -20,7 +20,7 @@ Related: [`BUFFER_CONTRACT.md`](BUFFER_CONTRACT.md) · [`INPUTS_REFERENCE.md`](I
 |---|---|---|
 | Files | `nadir2.mq5`, `QSMC_AutoTrader.mq5`, 35 headers | `QuantumAutonomousTradingSystem.mq5` |
 | Lines | 46,847 + 5,327 + 17,138 | 5,112 |
-| Version line | v6.6.27 / `"6.627"` | its own v1.x line |
+| Version line | v6.6.28 / `"6.628"` | its own v1.x line |
 | State | the production product | **not production-ready — no demonstrated edge** |
 
 They share no preset format and no execution path. `check_repo_layout.py:199`

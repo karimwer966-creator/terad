@@ -46,7 +46,7 @@
 //+------------------------------------------------------------------+
 #property strict
 #property script_show_inputs
-#property version "6.627"
+#property version "6.628"
 #property description "Diagnostic-only fixed-range closed-bar dump of nadir2 buffers 0..25"
 
 #include <QSMC/QSMC_OpportunityFunnel.mqh>

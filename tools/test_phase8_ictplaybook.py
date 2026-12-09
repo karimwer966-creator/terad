@@ -671,7 +671,7 @@ check(upd.count(".met) LogLifecycle") == 5, "C every logged row is a MET row")
 # D. NOTHING EXISTING WAS MODIFIED (pure function of the file)
 # =====================================================================
 code_only = strip_comments(TEXT)
-check(TEXT.count('#property version   "6.627"') == 1, "D the version property is 6.627 (v6.6.27 F7 fix release)")
+check(TEXT.count('#property version   "6.628"') == 1, "D the version property is 6.628 (v6.6.28 location release)")
 check(len(re.findall(r'(?m)^#property indicator_buffers\s+27\b', TEXT)) == 1,
       "D indicator_buffers is 27 (21 shipped + 5 classification v6.6.21 + 1 chain kind v6.6.25)")
 check(len(re.findall(r'(?m)^#property indicator_plots\s+7\b', TEXT)) == 1,

@@ -419,15 +419,15 @@ check("indicator_buffers 27" in DOC_FLAT or "indicator_buffers` 27" in DOC_FLAT,
 # pair now in force - not the historical value.
 _VERSION_TEXT = re.search(r'QSMC_VERSION_TEXT\s+"(v[\d.]+)"', RAW)
 _PROP = re.search(r'#property version\s+"([\d.]+)"', RAW)
-check(_VERSION_TEXT is not None and _VERSION_TEXT.group(1) == "v6.6.27",
-      "D QSMC_VERSION_TEXT is v6.6.27 (v6.6.27 F7 fix release); AUDIT-G1's "
+check(_VERSION_TEXT is not None and _VERSION_TEXT.group(1) == "v6.6.28",
+      "D QSMC_VERSION_TEXT is v6.6.28 (v6.6.28 location release); AUDIT-G1's "
       "one-triple rule still holds",
       str(_VERSION_TEXT.group(1) if _VERSION_TEXT else None))
-check(_PROP is not None and _PROP.group(1) == "6.627",
-      "D #property version is \"6.627\" - the X.(Y+Z) form G1 requires",
+check(_PROP is not None and _PROP.group(1) == "6.628",
+      "D #property version is \"6.628\" - the X.(Y+Z) form G1 requires",
       str(_PROP.group(1) if _PROP else None))
-check("v6.6.27" in DOC_FLAT and '"6.627"' in DOC_FLAT,
-      "D the doc reports the triple in force: v6.6.27 / \"6.627\"",
+check("v6.6.28" in DOC_FLAT and '"6.628"' in DOC_FLAT,
+      "D the doc reports the triple in force: v6.6.28 / \"6.627\"",
       "the doc still states an older release as current")
 
 # six module self-tests, 9+9+9+9+10+10 = 56 in-file checks
