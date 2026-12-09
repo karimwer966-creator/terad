@@ -53,11 +53,15 @@
 // MetaEditor rejected every use ("undeclared identifier") on the real F7
 // compile even though the host-compiled test build linked fine.
 //------------------------------------------------------------------+
-input group "====== v6.6.27 ZONE INTELLIGENCE (display only, never gates a trade) ======"
+input group "====== v6.6.28 ZONE INTELLIGENCE (display only, never gates a trade) ======"
 input int              InpZoneIntelTopShown    = 2;      // Ranked reversal areas drawn and printed (1-3)
 input int              InpZoneIntelMinStrength = 35;     // Structural strength below which an area is retired
 input int              InpZoneIntelMaxTouches  = 6;      // A 7th closed-bar touch = exhaustion, retire the area
 input double           InpZoneIntelMinRoomATR  = 1.0;    // Opposing barrier closer than this = retire the area
+// v6.6.28 (AUDIT-ZI1). Location is a fact, so it gets its own switches rather
+// than being folded into the strength threshold.
+input bool             InpZoneIntelUseLocation = true;   // Score WHERE the area is (session edge, VWAP side, mid-range veto)
+input int              InpZoneIntelMinScore    = 55;     // Below this an area is reported but never ranked (0 = no floor)
 
 #define ZNI_CAPACITY    96     // evaluated areas per pass (bounded, no growth)
 #define ZNI_MAX_TOP      3     // areas the chart is allowed to call "strongest"
@@ -100,6 +104,16 @@ struct SZniContext
    int      min_strength;     // 0 = ZNI_MIN_STRENGTH
    double   full_reach_atr;   // 0 = ZNI_FULL_REACH_ATR
    int      digits;           // symbol digits, for the label text only
+   //--- v6.6.28 (AUDIT-ZI1). The session's own extreme, so a level can be
+   //--- judged by WHERE it sits rather than by how strong it feels. 0 = the
+   //--- host had no session range, and pd_pos then stays -1 = unknown.
+   double   sess_high;
+   double   sess_low;
+   double   pd_pos;           // 0..1 where price sits in that range; -1 unknown
+   double   vwap;             // session VWAP, 0 = unavailable
+   double   vwap_sigma;       // VWAP standard deviation, 0 = unavailable
+   double   min_score;        // 0 = no floor (the ranking still sorts everything)
+   bool     use_location;     // false = the v6.6.26 score, unchanged
   };
 
 struct SZniCandidate
@@ -118,6 +132,10 @@ struct SZniCandidate
    bool     closed_break;     // a CLOSED bar traded through the far edge
    bool     consumed;         // the host flagged it used / swept / filled
    double   opposing_room_atr;// ATR to the nearest opposing barrier, <0 unknown
+   //--- v6.6.28 (AUDIT-ZI1) locational facts about the area's own band.
+   double   touched_hi;       // highest price a REJECTION left at this area, 0 unknown
+   double   touched_lo;       // lowest  price a REJECTION left at this area, 0 unknown
+   bool     swept;            // a wick traded through, a close did not (built-in)
   };
 
 struct SZniZone
@@ -145,6 +163,8 @@ struct SZniZone
    double   align_part;       // -12..12
    double   fresh_part;       //  0..10
    double   reach_part;       //  0..8
+   double   pole_part;        // -14..+14 locational term (v6.6.28)
+   bool     swept;            // a wick traded through, a close did not
    int      score;            // 0..100, clamped sum of the parts
    int      rank;             // 1..N among the survivors, 0 when not ranked
    double   entry;            // retest band, nearest edge of the area
@@ -167,6 +187,8 @@ void ZNI_InitContext(SZniContext &ctx)
    ctx.atr=0.0; ctx.closed=-1; ctx.htf_bias=0; ctx.d1_bias=0;
    ctx.min_room_atr=0.0; ctx.max_age_bars=0; ctx.max_touches=0;
    ctx.min_strength=0; ctx.full_reach_atr=0.0; ctx.digits=0;
+   ctx.sess_high=0.0; ctx.sess_low=0.0; ctx.pd_pos=-1.0;
+   ctx.vwap=0.0; ctx.vwap_sigma=0.0; ctx.min_score=0.0; ctx.use_location=true;
   }
 
 void ZNI_InitCandidate(SZniCandidate &c)
@@ -175,6 +197,7 @@ void ZNI_InitCandidate(SZniCandidate &c)
    c.birth_session=ZNI_SESS_OFF; c.session_mask=0; c.birth_bar=-1;
    c.touches=0; c.base_strength=0; c.htf_side=0;
    c.closed_break=false; c.consumed=false; c.opposing_room_atr=-1.0;
+   c.touched_hi=0.0; c.touched_lo=0.0; c.swept=false;
   }
 
 //------------------------------------------------------------------+
@@ -283,6 +306,101 @@ int ZniDigits(const SZniContext &ctx)
   }
 
 //------------------------------------------------------------------+
+// LOCATION (v6.6.28, AUDIT-ZI1): WHERE the area is, not how strong it
+// claims to be.
+//
+// The v6.6.26 score could not tell a supply zone floating above the session
+// high from the same band sitting at it, because nothing in the model knew
+// where the session high was. On gold that is the whole question: a level
+// only matters at an edge of the range the market is actually using.
+//
+// Four independent facts, each worth a stated number of points:
+//
+//   EDGE      the area is at (or just beyond) the session extreme. A reaction
+//             here is a rejection of the range; the same band in mid-range is
+//             a random level.                                   0 .. +10
+//   TREND     price is on the side of the session VWAP that the area's role
+//             agrees with (demand below VWAP, supply above it), within one
+//             standard deviation.                              -6 .. +4
+//   NO-MAN'S  the band sits in the middle third of the session and touches
+//             neither edge. Every "why did I take that" trade lives in that
+//             third.                                           -8 .. 0
+//   SWEPT     a wick already traded through the band and a close did not. The
+//             stop-run has happened, so what is left is the reversal the area
+//             was built for.                                   0 .. +4  (only
+//             when nothing else already carries the swept fact)
+//
+// A fact the host could not measure contributes NOTHING and is named as
+// unknown in `why` - it is never silently scored as if it were favourable.
+//------------------------------------------------------------------+
+double ZNI_LocationPart(const SZniZone &z,const SZniCandidate &c,
+                        const SZniContext &ctx,string &why)
+  {
+   why="";
+   double part=0.0;
+   double digits_atr=ctx.atr;
+
+   //--- EDGE
+   if(ctx.sess_high>ctx.sess_low && ctx.sess_high>0.0)
+     {
+      if(z.side<0)                       // supply: the session high is the edge
+        {
+         if(z.lo>=ctx.sess_high-digits_atr*0.25)
+           { part+=10.0; why+=(why==""?"":"+")+"edge@session high"; }
+         else if(z.lo>=ctx.sess_high-digits_atr*0.75)
+           { part+=5.0;  why+=(why==""?"":"+")+"near session high"; }
+        }
+      else                               // demand: the session low is the edge
+        {
+         if(z.hi<=ctx.sess_low+digits_atr*0.25)
+           { part+=10.0; why+=(why==""?"":"+")+"edge@session low"; }
+         else if(z.hi<=ctx.sess_low+digits_atr*0.75)
+           { part+=5.0;  why+=(why==""?"":"+")+"near session low"; }
+        }
+     }
+
+   //--- NO-MAN'S LAND: only when the position in the range is actually known
+   if(ctx.pd_pos>=0.0 && ctx.pd_pos<=1.0 && ctx.sess_high>ctx.sess_low)
+     {
+      bool mid=(ctx.pd_pos>0.34 && ctx.pd_pos<0.66);
+      bool at_edge=(ctx.pd_pos>=0.85 || ctx.pd_pos<=0.15);
+      if(mid && part<5.0)
+        { part-=8.0; why+=(why==""?"":"-")+"mid-range (no-man's land)"; }
+      else if(at_edge)
+        { part+=2.0; why+=(why==""?"":"+")+"price at range edge"; }
+     }
+
+   //--- TREND: the side of VWAP the role agrees with
+   if(ctx.vwap>0.0 && ctx.vwap_sigma>0.0)
+     {
+      double rel=(c.lo+c.hi)*0.5-ctx.vwap;
+      if(z.side>0 && rel<0.0)             // demand below VWAP
+        {
+         if(rel>=-ctx.vwap_sigma) { part+=4.0; why+=(why==""?"":"+")+"below VWAP"; }
+         else                     { part+=1.0; why+=(why==""?"":"+")+"deep below VWAP"; }
+        }
+      else if(z.side<0 && rel>0.0)        // supply above VWAP
+        {
+         if(rel<=ctx.vwap_sigma)  { part+=4.0; why+=(why==""?"":"+")+"above VWAP"; }
+         else                     { part+=1.0; why+=(why==""?"":"+")+"deep above VWAP"; }
+        }
+      else if(z.side>0)                   // demand ABOVE vwap: buying the premium
+        { part-=6.0; why+=(why==""?"":"-")+"demand above VWAP"; }
+      else
+        { part-=6.0; why+=(why==""?"":"-")+"supply below VWAP"; }
+     }
+
+   //--- SWEPT but not consumed: the wick is the gift
+   if(c.swept && !c.consumed)
+     { part+=4.0; why+=(why==""?"":"+")+"swept wick, close held"; }
+
+   if(!MathIsValidNumber(part)) part=0.0;
+   if(part>14.0) part=14.0;
+   if(part<-14.0) part=-14.0;
+   return part;
+  }
+
+//------------------------------------------------------------------+
 // EVALUATE: score one area, or retire it with a reason.
 //
 // The order of the death rules is deliberate and is the contract the
@@ -302,6 +420,7 @@ bool ZNI_Evaluate(const SZniCandidate &c,const SZniContext &ctx,const double pri
    out.align_part=0.0; out.fresh_part=0.0; out.reach_part=0.0;
    out.score=0; out.rank=0; out.entry=0.0; out.entry_lo=0.0; out.entry_hi=0.0;
    out.invalidation=0.0; out.target=0.0; out.rr=0.0; out.label=""; out.breakdown="";
+   out.pole_part=0.0; out.swept=c.swept;
 
    if(!c.valid)                     { out.dead_reason="candidate invalid"; return false; }
    //--- a reversed or non-finite band is a DEAD area, not an unevaluated one:
@@ -374,9 +493,20 @@ bool ZNI_Evaluate(const SZniCandidate &c,const SZniContext &ctx,const double pri
    if(out.align_part<-12.0) out.align_part=-12.0;
    out.fresh_part=10.0*out.freshness;
    out.reach_part=8.0*ZNI_Clip(1.0-out.distance_atr/full_reach,0.0,1.0);
+   //--- v6.6.28: WHERE the area is, folded in as its own stated term.
+   string why_loc="";
+   out.pole_part=(ctx.use_location ? ZNI_LocationPart(out,c,ctx,why_loc) : 0.0);
    double total=out.base_part+out.confluence_part+out.session_part+
-                out.align_part+out.fresh_part+out.reach_part;
+                out.align_part+out.fresh_part+out.reach_part+out.pole_part;
    out.score=(int)MathRound(ZNI_Clip(total,0.0,100.0));
+   //--- a stated floor. Below it the area is still REPORTED (the operator can
+   //--- see it and hover it) but never ranked, so "the strongest" can never be
+   //--- something this model would not act on.
+   if(ctx.min_score>0.0 && (double)out.score<ctx.min_score)
+     { out.dead=true;
+       out.dead_reason="below the display floor - score "+IntegerToString(out.score)+
+                       " of 100";
+       return false; }
 
    //--- retest plan. The host's geometry gate still decides whether anything
    //--- may be published; this is the level the idea is measured from.
@@ -394,10 +524,14 @@ bool ZNI_Evaluate(const SZniCandidate &c,const SZniContext &ctx,const double pri
       out.rr=(risk>0.0 ? MathAbs(out.target-out.entry)/risk : 0.0);
      }
 
-   out.breakdown=StringFormat("score %d = base %.0f + conf %.0f (%s) + sess %.0f (%s) + align %+.0f + fresh %.0f + reach %.0f | %.2f ATR away",
+   out.breakdown=StringFormat("score %d = base %.0f + conf %.0f (%s) + sess %.0f (%s) + align %+.0f + fresh %.0f + reach %.0f + loc %+.0f%s | %.2f ATR away%s",
                               out.score,out.base_part,out.confluence_part,ZNI_KindList(c.kind_mask),
                               out.session_part,ZNI_SessionName(out.session),out.align_part,
-                              out.fresh_part,out.reach_part,out.distance_atr);
+                              out.fresh_part,out.reach_part,out.pole_part,
+                              (why_loc==""?" (no range/VWAP)":" ("+why_loc+")"),
+                              out.distance_atr,
+                              (out.swept?" | swept wick":"")+" | rr "+
+                              (out.rr>0.0?DoubleToString(out.rr,2):"n/a"));
    out.label=StringFormat("%s %s %s-%s | %d/100 | %s",
                           (out.side>0?"DEMAND":"SUPPLY"),ZNI_SessionName(out.session),
                           DoubleToString(out.lo,ZniDigits(ctx)),DoubleToString(out.hi,ZniDigits(ctx)),
@@ -513,6 +647,8 @@ bool ZNI_SelfTest(string &where)
    ctx.atr=4.0; ctx.closed=1000; ctx.htf_bias=1; ctx.d1_bias=1;
    ctx.min_room_atr=1.0; ctx.max_age_bars=0; ctx.max_touches=0;
    ctx.min_strength=0; ctx.full_reach_atr=0.0;
+   ctx.sess_high=3310.0; ctx.sess_low=3290.0; ctx.pd_pos=0.5;
+   ctx.vwap=3300.0; ctx.vwap_sigma=4.0; ctx.min_score=0.0;
 
    //--- Z1: session weighting puts the kill zones above Asia
    if(ZNI_SessionWeight(ZNI_SESS_OVERLAP)<=ZNI_SessionWeight(ZNI_SESS_LONDON)) where="ZNI-1 overlap must weigh most";
@@ -540,8 +676,9 @@ bool ZNI_SelfTest(string &where)
    else if(where=="" && z.side!=1) where="ZNI-10 demand stays demand";
    else if(where=="" && z.session!=ZNI_SESS_LONDON) where="ZNI-11 the London birth session is reported";
    else if(where=="" && z.score!=(int)MathRound(ZNI_Clip(z.base_part+z.confluence_part+z.session_part+
-                                                       z.align_part+z.fresh_part+z.reach_part,0.0,100.0)))
-      where="ZNI-12 the score is exactly the sum of its stated parts";
+                                                       z.align_part+z.fresh_part+z.reach_part+
+                                                       z.pole_part,0.0,100.0)))
+      where="ZNI-12 the score is exactly the sum of its stated parts (including location)";
 
    //--- Z4: each death rule fires with its own reason
    SZniZone d;
@@ -586,6 +723,60 @@ bool ZNI_SelfTest(string &where)
    else if(where=="" && (top[0].id!="B" && top[0].id!="D")) where="ZNI-22 a killed area is never ranked first";
    else if(where=="" && top[0].id=="C") where="ZNI-23 a consumed area is never ranked";
    else if(where=="" && top[0].rank!=1) where="ZNI-24 rank numbers start at 1";
+
+   //--- Z8 (v6.6.28): LOCATION. The same kind of band at the edge of the
+   //--- session and in the middle of it must NOT score the same - that is the
+   //--- whole point of the term. Two contexts, because "where price is" is a
+   //--- fact about the pass, not about the area.
+   SZniContext at_low;
+   ZNI_InitContext(at_low);
+   at_low.atr=ctx.atr; at_low.closed=ctx.closed; at_low.htf_bias=1; at_low.d1_bias=1;
+   at_low.sess_high=3310.0; at_low.sess_low=3290.0; at_low.pd_pos=0.05;
+   at_low.vwap=3300.0; at_low.vwap_sigma=4.0;
+
+   SZniCandidate dem;
+   ZNI_InitCandidate(dem);
+   dem.valid=true; dem.id="LOC"; dem.lo=3290.0; dem.hi=3293.0;
+   dem.kind_mask=ZNI_KIND_OB; dem.htf_side=1; dem.birth_session=ZNI_SESS_LONDON;
+   dem.birth_bar=980; dem.touches=0; dem.base_strength=60;
+   dem.opposing_room_atr=2.0;
+
+   SZniZone edge_z;
+   ZNI_Evaluate(dem,at_low,3291.0,edge_z);
+
+   SZniCandidate mid=dem;
+   mid.lo=3299.0; mid.hi=3302.0;
+   SZniZone mid_z;
+   ZNI_Evaluate(mid,ctx,3300.0,mid_z);      // ctx.pd_pos = 0.5, the middle
+
+   if(where=="" && !(edge_z.pole_part>mid_z.pole_part))
+      where="ZNI-32 the same band scores higher at the range edge than in the middle";
+   else if(where=="" && !(edge_z.pole_part>0.0))
+      where="ZNI-33 a demand at the session low earns a positive location term";
+   else if(where=="" && !(mid_z.pole_part<0.0))
+      where="ZNI-34 mid-range demand is penalised, not merely un-rewarded";
+
+   //--- Z9: an unknown range is UNKNOWN, never a favourable fact
+   SZniContext blind;
+   ZNI_InitContext(blind);
+   blind.atr=ctx.atr; blind.closed=ctx.closed; blind.htf_bias=1; blind.d1_bias=1;
+   SZniZone blind_z;
+   ZNI_Evaluate(dem,blind,3291.0,blind_z);
+   if(where=="" && MathAbs(blind_z.pole_part)>0.0001)
+      where="ZNI-35 with no session range and no VWAP, location must score exactly 0";
+
+   //--- Z10: the floor reports an area but never ranks it
+   SZniContext floored;
+   ZNI_InitContext(floored);
+   floored.atr=ctx.atr; floored.closed=ctx.closed; floored.htf_bias=1; floored.d1_bias=1;
+   floored.sess_high=3310.0; floored.sess_low=3290.0; floored.pd_pos=0.5;
+   floored.vwap=3300.0; floored.vwap_sigma=4.0; floored.min_score=99.0;
+   SZniZone weak_z;
+   bool scored=ZNI_Evaluate(mid,floored,3300.0,weak_z);
+   if(where=="" && scored)
+      where="ZNI-36 a score below the floor must not be ranked";
+   else if(where=="" && (!weak_z.dead || weak_z.dead_reason==""))
+      where="ZNI-37 the floor retires the area WITH a reason";
 
    //--- Z7: two overlapping bands of the same side are ONE area with the
    //--- union of their evidence; opposing sides never merge.

@@ -13,8 +13,8 @@ not share a preset format contract, and only one of them is production-ready.
 ## What ships
 
 ```
-nadir2.mq5                          canonical host: 45 002 lines, 599 `input`
-                                    declarations (65 of them groups), 47 enums,
+nadir2.mq5                          canonical host: 47 587 lines, 619 `input`
+                                    declarations (67 of them groups), 47 enums,
                                     27 buffers / 7 plots - byte-identical mirror
                                     in MQL5/Indicators/nadir2.mq5
 MQL5/Experts/QSMC_AutoTrader.mq5    the companion EA: 71 inputs, reads buffers 7-12
@@ -23,7 +23,7 @@ MQL5/Include/QSMC/*.mqh             35 headers, aggregated by QSMC_Root.mqh
 MQL5/Indicators/QSMC_ScannerProbe.mq5, QSMC_SmcVpEngine.mq5
 MQL5/Scripts/QSMC_ArbiterTest.mq5, QSMC_ResetGuards.mq5
 presets/*.set                       10 files, each bound to its source (see below)
-tools/                              89 test suites, 121 Python files in total
+tools/                              90 test suites, 122 Python files in total
                                     (gates, generators, simulators, fixtures)
 docs/                               120 documents + docs/INDEX.md + docs/history/
 ```

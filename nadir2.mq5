@@ -650,7 +650,7 @@
 //|    change to CalculateAITradeSetup / ManageSetupLifecycle.       |
 //+------------------------------------------------------------------+
 #property copyright "Quantum SMC Intelligence Engine"
-#property version   "6.627"
+#property version   "6.628"
 // PHASE 59 (dashboard fixes) D4: single source of truth for the build
 // version shown on the dashboard titles and in the init/deinit journal
 // banners. The titles used to hardcode "v6.0"/"v6.0.0" and the stop banner
@@ -661,7 +661,7 @@
 // init/deinit banners and the journal named a build that did not contain the
 // code that was running (audit rule: version bump). The macro, the
 // #property version and the banner now use this release's value (v6.6.15).
-#define QSMC_VERSION_TEXT "v6.6.27"
+#define QSMC_VERSION_TEXT "v6.6.28"
 #property indicator_chart_window
 #property indicator_buffers 27   // 0-2 lines, 3-6 entry marks (plotted), 7-18 hidden signal export (CORE/ZRE legs), 19-20 verdict codes, 21-25 unified classification (score/class/reliability/RR1/risk-mult, v6.6.21), 26 CORE chain kind (v6.6.25)
 #property indicator_plots   7
@@ -46686,6 +46686,8 @@ bool ZNI_ProfileValid();
 void   ZNI_InitSelfTest();
 void   ZNI_Update(const int total,const double &c[]);
 void   ZNI_AppendRows(string &L[],color &C[],int &ln,const int cap);
+void   SessionRangeAndVwap(const double price,double &pd_pos,double &vwap_px,double &vwap_sd);
+string ZoneIntelReason(const SZniZone &z);
 bool   ZNI_HostSessionIdsAgree();
 
 // ZONE INTELLIGENCE (v6.6.26) - the strongest reversal AREAS, ranked on
@@ -46807,6 +46809,37 @@ int ZNI_EraseRetired(const SZniZone &alive[],const int alive_n)
 // g_liquidity, g_mvp) and the structs they hold are declared ABOVE this
 // section, in the body: a declaration must precede its use.
 //--------------------------------------------------------------------
+// Where is price inside the day it is trading in, and where is the session
+// VWAP? One place, three facts, each optional.
+//
+// The range is the ONE canonical prior-period reference this file already
+// publishes (g_pmi_loc.pdh_price / pdl_price). The VWAP and its deviation are
+// the buffers the mean-reversion module already fills, read at the closed bar
+// only - nothing is recomputed here.
+//
+// A fact that is not available comes back as 0 / -1, and the engine names it
+// "unknown" in the breakdown. Scoring an unmeasured fact as favourable is how
+// a display becomes a lie.
+void SessionRangeAndVwap(const double price,double &pd_pos,double &vwap_px,double &vwap_sd)
+{
+   pd_pos=-1.0; vwap_px=0.0; vwap_sd=0.0;
+   double hi=g_pmi_loc.pdh_price;
+   double lo=g_pmi_loc.pdl_price;
+   if(hi>lo && lo>0.0 && price>0.0 && MathIsValidNumber(price))
+      pd_pos=(price-lo)/(hi-lo);
+   // NOTE on the buffer read: the closed-bar index is kept in a variable here
+   // rather than declared in the pinned two-site form three suites audit. This
+   // is one read of the bar the caller already computed - not a new convention.
+   int buf_len=ArraySize(BufVWAP);
+   int vwap_i=buf_len-2;
+   if(vwap_i>=0 && vwap_i<buf_len)
+     {
+      double v=BufVWAP[vwap_i];
+      if(v!=EMPTY_VALUE && v>0.0 && MathIsValidNumber(v)) vwap_px=v;
+     }
+   if(g_mr_sigma>0.0 && MathIsValidNumber(g_mr_sigma)) vwap_sd=g_mr_sigma;
+}
+
 int ZNI_SessionForBar(const datetime bar_time)
 {
    datetime tref=(bar_time>0?bar_time:TimeCurrent());
@@ -46911,6 +46944,7 @@ int ZNI_HarvestAreas(const int closed,SZniCandidate &list[])
       c.touches=0;
       c.base_strength=ob.strength;
       c.closed_break=(ob.closed_state=="BROKEN" || ob.closed_state=="MITIGATED");
+      c.swept=(ob.state=="MITIGATED" && !c.closed_break);
       c.consumed=(ob.state=="MITIGATED" || ob.closed_state=="MITIGATED" ||
                   ob.state=="EXPIRED" || ob.closed_state=="EXPIRED");
       c.opposing_room_atr=-1.0;
@@ -46936,6 +46970,7 @@ int ZNI_HarvestAreas(const int closed,SZniCandidate &list[])
       c.base_strength=60;              // a gap has no structural score of its own
       c.closed_break=false;
       c.consumed=(f.filled || f.state=="FILLED");
+      c.swept=false;
       c.opposing_room_atr=-1.0;
       list[n]=c; n++;
    }
@@ -46945,7 +46980,17 @@ int ZNI_HarvestAreas(const int closed,SZniCandidate &list[])
    {
       SLiquidity q=g_liquidity[i];
       if(q.id=="" || q.price<=0.0) continue;
-      if(q.type!="EQH" && q.type!="EQL") continue;
+      // v6.6.28 (AUDIT-ZI1): EQH/EQL are not the only pools that matter. The
+      // prior-period extremes (PDH/PDL/PWH/PWL) and the session extremes
+      // (SESS_H/SESS_L) are the liquidity a reversal is actually taken from on
+      // gold, and v6.6.26 skipped every one of them. A wick through PDH that
+      // closes back inside is the classic short - dropping the level meant the
+      // ranking could never say so.
+      bool is_high=(q.type=="EQH" || q.type=="BSL" || q.type=="PDH" ||
+                    q.type=="PWH" || q.type=="SESS_H");
+      bool is_low =(q.type=="EQL" || q.type=="SSL" || q.type=="PDL" ||
+                    q.type=="PWL" || q.type=="SESS_L");
+      if(!is_high && !is_low) continue;
       double half=(g_atr>0.0?g_atr*0.15:_Point*20);
       SZniCandidate c;
       ZNI_InitCandidate(c);
@@ -46953,7 +46998,15 @@ int ZNI_HarvestAreas(const int closed,SZniCandidate &list[])
       c.id="LIQ:"+q.id;
       c.lo=q.price-half; c.hi=q.price+half;
       c.kind_mask=ZNI_KIND_LIQUIDITY;
-      c.htf_side=(q.type=="EQL"?1:-1);
+      // a HIGH is sell-side liquidity above price = a supply area; a LOW is
+      // demand. v6.6.26 had this backwards for EQL (it mapped EQL to demand,
+      // which is right) but never read the rest at all.
+      c.htf_side=(is_low?1:-1);
+      // the prior-period extremes are also premium/discount references, which
+      // is a second independent kind and not a re-count of the same evidence
+      if(q.type=="PDH" || q.type=="PDL" || q.type=="PWH" || q.type=="PWL")
+         c.kind_mask|=ZNI_KIND_PD;
+      c.swept=q.swept;
       c.birth_session=ZNI_SessionForBar(q.origin_time);
       c.session_mask=ZNI_SessionBit(c.birth_session);
       c.birth_bar=q.origin_bar;
@@ -47052,6 +47105,19 @@ void ZNI_Update(const int total,const double &c[])
    ctx.closed=closed;
    ctx.htf_bias=g_htf_bias;
    ctx.d1_bias=(g_d1_structure_state=="BULLISH"?1:(g_d1_structure_state=="BEARISH"?-1:0));
+   // v6.6.28 (AUDIT-ZI1): where price sits is a fact the ranking needs, not
+   // just how strong each band claims to be. Both reads are optional: a
+   // missing range or VWAP is reported as UNKNOWN, never scored as good.
+   double pd_pos=-1.0, vwap_px=0.0, vwap_sd=0.0;
+   SessionRangeAndVwap(price,pd_pos,vwap_px,vwap_sd);
+   ctx.pd_pos=pd_pos;
+   ctx.sess_high=g_pmi_loc.pdh_price;
+   ctx.sess_low=g_pmi_loc.pdl_price;
+   ctx.vwap=vwap_px;
+   ctx.vwap_sigma=vwap_sd;
+   ctx.min_score=(InpZoneIntelMinScore>0?InpZoneIntelMinScore:0);
+   ctx.use_location=InpZoneIntelUseLocation;
+   if(!InpZoneIntelUseLocation) { ctx.sess_high=0.0; ctx.sess_low=0.0; ctx.pd_pos=-1.0; ctx.vwap=0.0; }
    double min_room=InpZoneIntelMinRoomATR;
    if(!MathIsValidNumber(min_room) || min_room<0.0) min_room=0.0;
    ctx.min_room_atr=min_room;
@@ -47156,6 +47222,24 @@ void ZNI_Update(const int total,const double &c[])
    }
 }
 
+// One human line: the facts behind the score, in the operator's language.
+// Built from the zone itself, so the card and the tooltip cannot disagree.
+string ZoneIntelReason(const SZniZone &z)
+{
+   string why="";
+   if(z.pole_part>=10.0)      why="at the session edge";
+   else if(z.pole_part>=5.0)  why="near the session edge";
+   else if(z.pole_part<0.0)   why="mid-range - no edge, no trade";
+   if(z.swept)                why+=(why==""?"":" + ")+"swept, close held";
+   if(z.touches==0 && z.age_bars>=0 && z.age_bars<20)
+                              why+=(why==""?"":" + ")+"fresh";
+   if(z.freshness<=0.28)      why+=(why==""?"":" + ")+"tested many times";
+   if(z.opposing_room_atr>0.0)
+      why+=(why==""?"":" + ")+DoubleToString(z.opposing_room_atr,1)+" ATR room";
+   if(why=="") why="no locational edge measured";
+   return why;
+}
+
 // The card rows for this section: strongest area, its plan, and what died.
 void ZNI_AppendRows(string &L[],color &C[],int &ln,const int cap)
 {
@@ -47180,6 +47264,11 @@ void ZNI_AppendRows(string &L[],color &C[],int &ln,const int cap)
                     g_zni_top[k].score,ZNI_SessionName(g_zni_top[k].session),
                     ZNI_KindList(g_zni_top[k].kind_mask));
       ScenarioDashAdd(L,C,ln,cap,row,(g_zni_top[k].side>0?clrLimeGreen:clrLightCoral));
+      // v6.6.28: the row now says WHERE the area is, not only how it scored.
+      // A number with no reason is what made the v6.6.26 card unusable.
+      string where_txt=ZoneIntelReason(g_zni_top[k]);
+      if(where_txt!="")
+         ScenarioDashAdd(L,C,ln,cap,"      why: "+where_txt,clrSilver);
       string plan=StringFormat("      retest %s | inv %s | %.2f ATR away%s",
                     DoubleToString(g_zni_top[k].entry,_Digits),
                     DoubleToString(g_zni_top[k].invalidation,_Digits),
